@@ -14,6 +14,15 @@ abstract class Repository {
   Future<List<Shop>> shops();
   Future<List<Part>> parts({required String categoryId, Vehicle? vehicle});
 
+  /// Recherche par nom, marque ou référence (toutes catégories).
+  Future<List<Part>> searchParts(String query, {Vehicle? vehicle});
+
+  /// Pièces d'un magasin (espace magasin).
+  Future<List<Part>> shopParts(String shopId);
+
+  /// Ajoute (id vide) ou modifie une pièce.
+  Future<void> savePart(Part part);
+
   /// Enregistre la commande et renvoie son identifiant.
   Future<String> placeOrder(Order order, {required String pickup});
 
@@ -29,7 +38,22 @@ abstract class Repository {
   bool get isLive;
 }
 
+/// Recherche simple : tous les mots doivent apparaître (sans accents).
+bool matchesQuery(Part p, String query) {
+  String norm(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp('[éèêë]'), 'e')
+      .replaceAll(RegExp('[àâä]'), 'a')
+      .replaceAll(RegExp('[îï]'), 'i')
+      .replaceAll(RegExp('[ôö]'), 'o')
+      .replaceAll(RegExp('[ûüù]'), 'u')
+      .replaceAll('ç', 'c');
+  final hay = norm('${p.name} ${p.brand} ${p.reference}');
+  return norm(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).every(hay.contains);
+}
+
 class MockRepository implements Repository {
+  final List<Part> _parts = List.of(CatalogSeed.parts);
   final _jobs = <DeliveryJob>[
     DeliveryJob(id: 'demo1', client: 'Garage Slim', phone: '+216 00 000 000', pickup: 'Auto Pièces Ennour', address: 'Ben Arous, zone industrielle', cashToCollect: 90),
     DeliveryJob(id: 'demo2', client: 'Youssef K.', phone: '+216 00 000 000', pickup: 'Batterie Center Radès', address: 'Radès, cité Mellaha', cashToCollect: 245),
@@ -54,10 +78,31 @@ class MockRepository implements Repository {
 
   @override
   Future<List<Part>> parts({required String categoryId, Vehicle? vehicle}) =>
-      _delay(CatalogSeed.parts
+      _delay(_parts
           .where((p) => p.categoryId == categoryId)
           .where((p) => vehicle == null || p.fitsVehicle(vehicle))
           .toList());
+
+  @override
+  Future<List<Part>> searchParts(String query, {Vehicle? vehicle}) => _delay(
+      _parts
+          .where((p) => matchesQuery(p, query))
+          .where((p) => vehicle == null || p.fitsVehicle(vehicle))
+          .toList());
+
+  @override
+  Future<List<Part>> shopParts(String shopId) =>
+      _delay(_parts.where((p) => p.shopId == shopId).toList());
+
+  @override
+  Future<void> savePart(Part part) async {
+    final i = _parts.indexWhere((p) => p.id == part.id);
+    if (part.id.isEmpty || i < 0) {
+      _parts.add(part.copyWith(id: 'local${_parts.length + 1}'));
+    } else {
+      _parts[i] = part;
+    }
+  }
 
   @override
   Future<String> placeOrder(Order order, {required String pickup}) async {

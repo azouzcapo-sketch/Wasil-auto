@@ -4,6 +4,7 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import 'home_screen.dart';
 import 'driver_screen.dart';
+import 'shop_screen.dart';
 
 /// Écran de départ : choisir l'espace Client ou Livreur.
 /// En production : remplacé par la connexion (numéro de téléphone + code SMS),
@@ -55,6 +56,15 @@ class RoleScreen extends StatelessWidget {
                 onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const DriverScreen())),
                 child: const Text('Je suis livreur'),
+              ),
+              const SizedBox(height: 12),
+              TextButton(
+                style: TextButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    foregroundColor: Colors.white),
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ShopPickScreen())),
+                child: const Text('Je suis un magasin'),
               ),
               const SizedBox(height: 12),
             ],

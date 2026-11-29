@@ -5,6 +5,7 @@ class Vehicle {
   final String engine;
   const Vehicle(this.make, this.model, this.year, this.engine);
   String get label => '$make $model · $year · $engine';
+  String get makeModel => '$make $model';
   String get short => '$make $model · $year';
 }
 
@@ -46,8 +47,31 @@ class Part {
     this.fits = const [],
   });
 
+  Part copyWith({
+    String? id,
+    String? categoryId,
+    String? name,
+    String? brand,
+    String? reference,
+    double? price,
+    String? shopId,
+    bool? inStock,
+    List<String>? fits,
+  }) =>
+      Part(
+        id: id ?? this.id,
+        categoryId: categoryId ?? this.categoryId,
+        name: name ?? this.name,
+        brand: brand ?? this.brand,
+        reference: reference ?? this.reference,
+        price: price ?? this.price,
+        shopId: shopId ?? this.shopId,
+        inStock: inStock ?? this.inStock,
+        fits: fits ?? this.fits,
+      );
+
   bool fitsVehicle(Vehicle v) =>
-      fits.isEmpty || fits.contains('${v.make} ${v.model}');
+      fits.isEmpty || fits.contains(v.makeModel);
 }
 
 enum DeliveryTarget { home, garage }

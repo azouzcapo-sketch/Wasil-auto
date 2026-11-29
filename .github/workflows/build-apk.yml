@@ -27,6 +27,8 @@ jobs:
           printf '\nsubprojects {\n    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }\n}\n' >> "$r"
           grep -q "android.permission.INTERNET" "$m" || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$m"
       - run: flutter pub get
+      - name: App icon
+        run: dart run flutter_launcher_icons
       - name: Build
         run: |
           set -o pipefail

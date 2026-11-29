@@ -94,14 +94,8 @@ class FirestoreRepository implements Repository {
     }).toList();
   }
 
-  @override
-  Future<List<Part>> parts({required String categoryId, Vehicle? vehicle}) async {
-    final q = await _db
-        .collection('parts')
-        .where('categoryId', isEqualTo: categoryId)
-        .get();
-    final all = q.docs.map((d) {
-      final m = d.data();
+  Part _part(DocumentSnapshot<Map<String, dynamic>> d) {
+      final m = d.data() ?? const <String, dynamic>{};
       return Part(
         id: d.id,
         categoryId: m['categoryId'] ?? '',
@@ -113,8 +107,55 @@ class FirestoreRepository implements Repository {
         inStock: m['inStock'] ?? true,
         fits: List<String>.from(m['fits'] ?? const []),
       );
-    });
-    return all.where((p) => vehicle == null || p.fitsVehicle(vehicle)).toList();
+  }
+
+  @override
+  Future<List<Part>> parts({required String categoryId, Vehicle? vehicle}) async {
+    final q = await _db
+        .collection('parts')
+        .where('categoryId', isEqualTo: categoryId)
+        .get();
+    return q.docs
+        .map(_part)
+        .where((p) => vehicle == null || p.fitsVehicle(vehicle))
+        .toList();
+  }
+
+  /// Catalogue petit : on filtre sur le téléphone. Pour des milliers de
+  /// pièces, passer à un moteur de recherche (Algolia, Typesense…).
+  @override
+  Future<List<Part>> searchParts(String query, {Vehicle? vehicle}) async {
+    final q = await _db.collection('parts').get();
+    return q.docs
+        .map(_part)
+        .where((p) => matchesQuery(p, query))
+        .where((p) => vehicle == null || p.fitsVehicle(vehicle))
+        .toList();
+  }
+
+  @override
+  Future<List<Part>> shopParts(String shopId) async {
+    final q = await _db
+        .collection('parts')
+        .where('shopId', isEqualTo: shopId)
+        .get();
+    return q.docs.map(_part).toList();
+  }
+
+  @override
+  Future<void> savePart(Part p) async {
+    final data = {
+      'categoryId': p.categoryId, 'name': p.name, 'brand': p.brand,
+      'reference': p.reference, 'price': p.price, 'shopId': p.shopId,
+      'inStock': p.inStock, 'fits': p.fits,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+    final col = _db.collection('parts');
+    if (p.id.isEmpty) {
+      await col.add(data);
+    } else {
+      await col.doc(p.id).set(data);
+    }
   }
 
   @override

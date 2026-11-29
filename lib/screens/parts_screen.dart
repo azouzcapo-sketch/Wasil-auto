@@ -5,10 +5,13 @@ import '../data/repository.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import 'tracking_screen.dart';
+import '../widgets/category_icon.dart';
 
 class PartsScreen extends StatefulWidget {
-  final PartCategory category;
-  const PartsScreen({super.key, required this.category});
+  final PartCategory? category;
+  final String? query;
+  const PartsScreen({super.key, this.category, this.query})
+      : assert(category != null || query != null);
 
   @override
   State<PartsScreen> createState() => _PartsScreenState();
@@ -22,9 +25,10 @@ class _PartsScreenState extends State<PartsScreen> {
   void initState() {
     super.initState();
     final state = context.read<AppState>();
-    _parts = context
-        .read<Repository>()
-        .parts(categoryId: widget.category.id, vehicle: state.vehicle);
+    final repo = context.read<Repository>();
+    _parts = widget.query != null
+        ? repo.searchParts(widget.query!, vehicle: state.vehicle)
+        : repo.parts(categoryId: widget.category!.id, vehicle: state.vehicle);
   }
 
   Future<void> _order(AppState state) async {
@@ -61,7 +65,10 @@ class _PartsScreenState extends State<PartsScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.category.label,
+            Text(
+                widget.query != null
+                    ? '« ${widget.query} »'
+                    : widget.category!.label,
                 style: Theme.of(context).textTheme.titleLarge),
             Text('Compatibles : ${state.vehicle?.short ?? '—'}',
                 style: const TextStyle(fontSize: 13, color: AppColors.muted)),
@@ -80,7 +87,7 @@ class _PartsScreenState extends State<PartsScreen> {
               child: Padding(
                 padding: EdgeInsets.all(32),
                 child: Text(
-                  'Ma fama 7atta pièce compatible f had la catégorie lel karhba hédhi.',
+                  'Ma l9ina 7atta pièce compatible m3a karhbtek. Jarreb kelma o5ra.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -124,6 +131,8 @@ class _PartCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              PartThumb(categoryId: part.categoryId),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

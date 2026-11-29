@@ -4,19 +4,12 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import 'parts_screen.dart';
+import '../widgets/category_icon.dart';
 import 'tracking_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
-  static const _catIcons = {
-    'brakes': Icons.album_outlined,
-    'filters': Icons.filter_alt_outlined,
-    'battery': Icons.battery_charging_full_outlined,
-    'oil': Icons.water_drop_outlined,
-    'lights': Icons.lightbulb_outline,
-    'tyres': Icons.tire_repair_outlined,
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -44,10 +37,7 @@ class HomeScreen extends StatelessWidget {
                   childAspectRatio: 1,
                   children: [
                     for (final c in cats)
-                      _CategoryTile(
-                        category: c,
-                        icon: _catIcons[c.id] ?? Icons.build_outlined,
-                      ),
+                      _CategoryTile(category: c),
                   ],
                 ),
               );
@@ -129,12 +119,18 @@ class _Header extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 12),
-          const TextField(
-            decoration: InputDecoration(
+          TextField(
+            textInputAction: TextInputAction.search,
+            onSubmitted: (q) {
+              if (q.trim().isEmpty) return;
+              Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => PartsScreen(query: q.trim())));
+            },
+            decoration: const InputDecoration(
               filled: true,
               fillColor: Colors.white,
               prefixIcon: Icon(Icons.search),
-              hintText: 'Pièce, référence ou n° de châssis (VIN)',
+              hintText: 'Pièce, marque ou référence',
               border: OutlineInputBorder(
                   borderRadius: BorderRadius.all(Radius.circular(14)),
                   borderSide: BorderSide.none),
@@ -179,8 +175,7 @@ class _Header extends StatelessWidget {
 
 class _CategoryTile extends StatelessWidget {
   final PartCategory category;
-  final IconData icon;
-  const _CategoryTile({required this.category, required this.icon});
+  const _CategoryTile({required this.category});
 
   @override
   Widget build(BuildContext context) {
@@ -194,11 +189,7 @@ class _CategoryTile extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircleAvatar(
-              radius: 22,
-              backgroundColor: AppColors.redSoft,
-              child: Icon(icon, color: AppColors.ink),
-            ),
+            PartThumb(categoryId: category.id, size: 48),
             const SizedBox(height: 8),
             Text(category.label,
                 style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
