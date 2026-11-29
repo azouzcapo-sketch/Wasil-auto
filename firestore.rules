@@ -1,40 +1,97 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
 
-    // Profils : chacun écrit le sien.
+    function signedIn() { return request.auth != null; }
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function hasProfile() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function isAdmin()  { return hasProfile() && me().role == 'admin'; }
+    function isDriver() { return hasProfile() && me().role == 'driver'; }
+    function isShopOf(shopId) {
+      return hasProfile() && me().role == 'shop' && me().shopId == shopId;
+    }
+
+    // Profils. Personne ne peut se déclarer Admin depuis l'app :
+    // le rôle "admin" se donne à la main dans la console (users/{uid}.role).
     match /users/{uid} {
       allow read: if signedIn();
-      allow write: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && (request.resource.data.role != 'admin'
+            || (resource != null && resource.data.role == 'admin'));
     }
 
-    // Catalogue : lecture pour tous.
-    match /vehicles/{id}   { allow read: if true; }
-    match /categories/{id} { allow read: if true; }
+    // Réglages (sauf le code Admin, lisible par l'app pour l'écran de connexion).
+    match /config/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
 
-    // Magasins et pièces : modifiés depuis l'app (magasin / admin).
-    // ÉTAPE SUIVANTE : vérifier le rôle dans users/{uid}.
+    match /vehicles/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     match /shops/{id} {
       allow read: if true;
-      allow write: if signedIn();
-    }
-    match /parts/{id} {
-      allow read: if true;
-      allow write: if signedIn()
-        && (request.resource == null
-            || (request.resource.data.price is number && request.resource.data.price > 0));
+      allow write: if isAdmin();
     }
 
-    // Commandes.
+    match /parts/{id} {
+      allow read: if true;
+      // Le magasin gère ses pièces, l'Admin toutes.
+      allow create: if (isShopOf(request.resource.data.shopId) || isAdmin())
+        && request.resource.data.price is number && request.resource.data.price > 0;
+      allow update: if
+        ((isShopOf(resource.data.shopId) || isAdmin())
+          && request.resource.data.shopId == resource.data.shopId)
+        // Une commande fait seulement baisser le stock.
+        || (signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock'])
+          && request.resource.data.stock < resource.data.stock);
+      allow delete: if isShopOf(resource.data.shopId) || isAdmin();
+    }
+
     match /orders/{id} {
       allow create: if signedIn()
         && request.resource.data.clientId == request.auth.uid
         && request.resource.data.status == 'placed';
-      allow read: if signedIn();
+
+      // Les magasins lisent les commandes (l'app filtre par magasin).
+      // À durcir plus tard : une sous-collection par magasin.
+      allow read: if signedIn() && (
+        resource.data.clientId == request.auth.uid
+        || isAdmin() || isDriver()
+        || (hasProfile() && me().role == 'shop'));
+
       allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'driverId', 'driverName', 'updatedAt']);
+             .hasOnly(['status', 'driverId', 'driverName', 'updatedAt'])
+        && (
+          isAdmin()
+          // Client : annuler tant que la commande est nouvelle.
+          || (resource.data.clientId == request.auth.uid
+              && resource.data.status == 'placed'
+              && request.resource.data.status == 'cancelled')
+          // Magasin : préparer ou refuser.
+          || (hasProfile() && me().role == 'shop' && me().shopId in resource.data.shopIds
+              && resource.data.status == 'placed'
+              && request.resource.data.status in ['ready', 'cancelled'])
+          // Livreur : prendre une commande prête, puis livrer ou retourner.
+          || (isDriver() && resource.data.status == 'ready'
+              && request.resource.data.status == 'pickedUp'
+              && request.resource.data.driverId == request.auth.uid)
+          || (isDriver() && resource.data.status == 'pickedUp'
+              && resource.data.driverId == request.auth.uid
+              && request.resource.data.status in ['delivered', 'returned'])
+        );
     }
   }
 }

@@ -18,11 +18,16 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final repo = await _openRepository();
+  final session = Session(repo);
+  final store = Store(repo);
+  session.addListener(() => store.setViewer(session.profile));
+  store.init();
+  session.load();
   runApp(MultiProvider(
     providers: [
       Provider<Repository>.value(value: repo),
-      ChangeNotifierProvider(create: (_) => Session(repo)..load()),
-      ChangeNotifierProvider(create: (_) => Store(repo)..init()),
+      ChangeNotifierProvider.value(value: session),
+      ChangeNotifierProvider.value(value: store),
     ],
     child: const WasiliApp(),
   ));

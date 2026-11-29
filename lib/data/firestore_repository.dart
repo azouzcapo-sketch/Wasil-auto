@@ -1,5 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
+import 'package:cloud_firestore/cloud_firestore.dart' hide Order, Settings;
 import 'package:firebase_auth/firebase_auth.dart';
+import '../config.dart';
 import 'models.dart';
 import 'repository.dart';
 import 'seed.dart';
@@ -58,14 +59,37 @@ class FirestoreRepository implements Repository {
       _db.collection('users').doc(p.id).set(p.toMap());
 
   @override
+  Future<Settings> settings() async {
+    final d = await _db.collection('config').doc('settings').get();
+    final m = d.data();
+    return m == null ? AppConfig.defaults : Settings.fromMap(m, AppConfig.defaults);
+  }
+
+  @override
+  Future<void> saveSettings(Settings s) =>
+      _db.collection('config').doc('settings').set(s.toMap());
+
+  @override
   Future<List<Vehicle>> vehicles() async {
     final q = await _db.collection('vehicles').get();
-    return q.docs.map((d) {
-      final m = d.data();
-      return Vehicle(m['make'] ?? '', m['model'] ?? '',
-          (m['year'] as num?)?.toInt() ?? 0, m['engine'] ?? '');
-    }).toList();
+    final list = q.docs.map((d) => Vehicle.fromMap({...d.data(), 'id': d.id})).toList()
+      ..sort((a, b) => a.makeModel.compareTo(b.makeModel));
+    return list;
   }
+
+  @override
+  Future<void> saveVehicle(Vehicle v) async {
+    final data = v.toMap()..remove('id');
+    final col = _db.collection('vehicles');
+    if (v.id.isEmpty) {
+      await col.add(data);
+    } else {
+      await col.doc(v.id).set(data);
+    }
+  }
+
+  @override
+  Future<void> deleteVehicle(String id) => _db.collection('vehicles').doc(id).delete();
 
   @override
   Future<List<PartCategory>> categories() async {
@@ -144,7 +168,14 @@ class FirestoreRepository implements Repository {
 
   @override
   Future<String> placeOrder(Order o) async {
-    final ref = await _db.collection('orders').add({
+    final ref = _db.collection('orders').doc();
+    final batch = _db.batch();
+    // Le stock baisse avec la commande.
+    for (final l in o.lines) {
+      batch.update(_db.collection('parts').doc(l.partId),
+          {'stock': FieldValue.increment(-l.qty)});
+    }
+    batch.set(ref, {
       'clientId': o.clientId,
       'clientName': o.clientName,
       'clientPhone': o.clientPhone,
@@ -158,6 +189,7 @@ class FirestoreRepository implements Repository {
       'status': OrderStatus.placed.name,
       'createdAt': FieldValue.serverTimestamp(),
     });
+    await batch.commit();
     return ref.id;
   }
 
@@ -185,12 +217,18 @@ class FirestoreRepository implements Repository {
   }
 
   @override
-  Stream<List<Order>> watchOrders() => _db
-      .collection('orders')
-      .orderBy('createdAt', descending: true)
-      .limit(200)
-      .snapshots()
-      .map((q) => q.docs.map(_order).toList());
+  Stream<List<Order>> watchOrders(Profile? viewer) {
+    if (viewer == null) return Stream.value(const []);
+    final col = _db.collection('orders');
+    Query<Map<String, dynamic>> q = switch (viewer.role) {
+      Role.client => col.where('clientId', isEqualTo: viewer.id),
+      Role.shop => col.where('shopIds', arrayContains: viewer.shopId ?? '-'),
+      Role.driver || Role.admin => col.orderBy('createdAt', descending: true),
+    };
+    // Tri sur le téléphone : évite de créer des index dans la console.
+    return q.limit(300).snapshots().map((r) =>
+        r.docs.map(_order).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
+  }
 
   @override
   Future<void> updateOrder(String id,

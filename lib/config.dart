@@ -1,16 +1,16 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'data/models.dart';
 
 class AppConfig {
   static const appName = 'Wasili Auto';
 
-  /// Code d'accès à l'espace Admin. À CHANGER avant de publier.
-  static const adminPin = '0000';
-
-  /// Frais de livraison par commande (DT).
-  static const deliveryFee = 7.0;
-
-  /// Part du livreur par course livrée (DT). [À AJUSTER]
-  static const driverPerDelivery = 5.0;
+  /// Réglages de départ. L'Admin les change ensuite depuis l'app
+  /// (code Admin, frais de livraison, part du livreur).
+  static const defaults = Settings(
+    adminPin: '0000',
+    deliveryFee: 7.0,
+    driverPerDelivery: 5.0,
+  );
 }
 
 /// Firebase (Android) : valeurs du fichier google-services.json.

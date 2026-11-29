@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../config.dart';
 import '../../data/models.dart';
 import '../../state/session.dart';
 import '../../state/store.dart';
@@ -20,7 +19,7 @@ class DriverHome extends StatelessWidget {
     final onRoad = mine.where((o) => o.status == OrderStatus.pickedUp).toList();
     final delivered = mine.where((o) => o.status == OrderStatus.delivered).toList();
     final cash = delivered.fold(0.0, (s, o) => s + o.total);
-    final earn = delivered.length * AppConfig.driverPerDelivery;
+    final earn = delivered.length * store.settings.driverPerDelivery;
 
     return DefaultTabController(
       length: 2,

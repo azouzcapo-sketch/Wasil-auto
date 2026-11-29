@@ -138,7 +138,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   obscureText: true,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'كود الـAdmin'),
-                  validator: (v) => v == AppConfig.adminPin ? null : 'الكود غالط',
+                  validator: (v) => v == store.settings.adminPin ? null : 'الكود غالط',
                 ),
               ],
               const SizedBox(height: 24),

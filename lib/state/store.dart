@@ -16,6 +16,7 @@ class Store extends ChangeNotifier {
   List<Shop> shops = [];
   List<Order> orders = [];
   Vehicle? vehicle;
+  Settings settings = AppConfig.defaults;
   bool ready = false;
 
   StreamSubscription<List<Shop>>? _shopsSub;
@@ -23,6 +24,7 @@ class Store extends ChangeNotifier {
 
   Future<void> init() async {
     try {
+      settings = await repo.settings();
       vehicles = await repo.vehicles();
       categories = await repo.categories();
     } catch (_) {}
@@ -31,11 +33,23 @@ class Store extends ChangeNotifier {
       shops = s;
       notifyListeners();
     });
-    _ordersSub = repo.watchOrders().listen((o) {
+    ready = true;
+    notifyListeners();
+  }
+
+  String? _viewerKey;
+
+  /// Appelé quand l'utilisateur change (connexion / déconnexion).
+  void setViewer(Profile? p) {
+    final key = p == null ? null : '${p.id}|${p.role.name}|${p.shopId}';
+    if (key == _viewerKey) return;
+    _viewerKey = key;
+    _ordersSub?.cancel();
+    orders = [];
+    _ordersSub = repo.watchOrders(p).listen((o) {
       orders = o;
       notifyListeners();
-    });
-    ready = true;
+    }, onError: (_) {});
     notifyListeners();
   }
 
@@ -68,7 +82,7 @@ class Store extends ChangeNotifier {
   int qtyOf(Part p) => _cart[p.id]?.$2 ?? 0;
   int get cartCount => _cart.values.fold(0, (s, e) => s + e.$2);
   double get cartSubtotal => _cart.values.fold(0.0, (s, e) => s + e.$1.price * e.$2);
-  double get deliveryFee => cartCount == 0 ? 0 : AppConfig.deliveryFee;
+  double get deliveryFee => cartCount == 0 ? 0 : settings.deliveryFee;
   double get cartTotal => cartSubtotal + deliveryFee;
 
   void setQty(Part p, int q) {
@@ -98,7 +112,7 @@ class Store extends ChangeNotifier {
         for (final (p, q) in _cart.values)
           OrderLine(partId: p.id, name: p.name, shopId: p.shopId, price: p.price, qty: q),
       ],
-      deliveryFee: AppConfig.deliveryFee,
+      deliveryFee: settings.deliveryFee,
       status: OrderStatus.placed,
       createdAt: DateTime.now(),
     );
@@ -106,6 +120,31 @@ class Store extends ChangeNotifier {
     _cart.clear();
     notifyListeners();
     return id;
+  }
+
+  // ---------------- Admin ----------------
+  Future<void> saveSettings(Settings s) async {
+    await repo.saveSettings(s);
+    settings = s;
+    notifyListeners();
+  }
+
+  Future<void> saveVehicle(Vehicle v) async {
+    await repo.saveVehicle(v);
+    await _reloadVehicles();
+  }
+
+  Future<void> deleteVehicle(Vehicle v) async {
+    await repo.deleteVehicle(v.id);
+    await _reloadVehicles();
+  }
+
+  Future<void> _reloadVehicles() async {
+    vehicles = await repo.vehicles();
+    if (vehicle != null && !vehicles.any((v) => v.id == vehicle!.id)) {
+      vehicle = vehicles.isNotEmpty ? vehicles.first : null;
+    }
+    notifyListeners();
   }
 
   // ---------------- Commandes ----------------

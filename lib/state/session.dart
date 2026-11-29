@@ -45,13 +45,14 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> _save(Profile p) async {
-    profile = p;
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, jsonEncode(p.toMap()));
+    // D'abord sur le serveur : les règles de sécurité lisent ce profil.
     try {
       await repo.saveProfile(p);
-    } catch (_) {/* hors ligne : on réessaiera plus tard */}
+    } catch (_) {/* hors ligne ou Admin pas encore autorisé */}
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, jsonEncode(p.toMap()));
+    profile = p;
+    notifyListeners();
   }
 
   Future<void> logout() async {

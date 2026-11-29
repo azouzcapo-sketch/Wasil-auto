@@ -51,11 +51,19 @@ class Profile {
 }
 
 class Vehicle {
+  final String id;
   final String make;
   final String model;
   final int year;
   final String engine;
-  const Vehicle(this.make, this.model, this.year, this.engine);
+  const Vehicle(this.make, this.model, this.year, this.engine, {this.id = ''});
+
+  Map<String, Object?> toMap() =>
+      {'id': id, 'make': make, 'model': model, 'year': year, 'engine': engine};
+  static Vehicle fromMap(Map<String, dynamic> m) => Vehicle(
+      m['make'] ?? '', m['model'] ?? '', (m['year'] as num?)?.toInt() ?? 0,
+      m['engine'] ?? '', id: m['id'] ?? '');
+  Vehicle withId(String id) => Vehicle(make, model, year, engine, id: id);
   String get makeModel => '$make $model';
   String get label => '$make $model · $year';
   String get full => '$make $model · $year · $engine';
@@ -80,6 +88,14 @@ class Shop {
     this.phone = '',
     this.active = true,
   });
+
+  Map<String, Object?> toMap() =>
+      {'id': id, 'name': name, 'city': city, 'phone': phone, 'active': active};
+  static Shop fromMap(Map<String, dynamic> m) => Shop(
+      id: m['id'] ?? '', name: m['name'] ?? '', city: m['city'] ?? '',
+      phone: m['phone'] ?? '', active: m['active'] ?? true);
+  Shop withId(String id) =>
+      Shop(id: id, name: name, city: city, phone: phone, active: active);
 }
 
 class Part {
@@ -108,6 +124,23 @@ class Part {
   bool get inStock => stock > 0;
   bool fitsVehicle(Vehicle? v) =>
       v == null || fits.isEmpty || fits.contains(v.makeModel);
+
+  Map<String, Object?> toMap() => {
+        'id': id, 'categoryId': categoryId, 'name': name, 'brand': brand,
+        'reference': reference, 'price': price, 'shopId': shopId,
+        'stock': stock, 'fits': fits,
+      };
+  static Part fromMap(Map<String, dynamic> m) => Part(
+        id: m['id'] ?? '',
+        categoryId: m['categoryId'] ?? '',
+        name: m['name'] ?? '',
+        brand: m['brand'] ?? '',
+        reference: m['reference'] ?? '',
+        price: (m['price'] as num?)?.toDouble() ?? 0,
+        shopId: m['shopId'] ?? '',
+        stock: (m['stock'] as num?)?.toInt() ?? 0,
+        fits: List<String>.from(m['fits'] ?? const []),
+      );
 
   Part copyWith({String? id}) => Part(
         id: id ?? this.id, categoryId: categoryId, name: name, brand: brand,
@@ -218,6 +251,35 @@ class Order {
   String get shortId =>
       id.length > 6 ? id.substring(0, 6).toUpperCase() : id.toUpperCase();
 
+  Map<String, Object?> toMap() => {
+        'id': id, 'clientId': clientId, 'clientName': clientName,
+        'clientPhone': clientPhone, 'address': address, 'vehicle': vehicle,
+        'target': target.name, 'lines': [for (final l in lines) l.toMap()],
+        'shopIds': shopIds, 'deliveryFee': deliveryFee, 'total': total,
+        'status': status.name, 'driverId': driverId, 'driverName': driverName,
+        'createdAt': createdAt.millisecondsSinceEpoch,
+      };
+  static Order fromMap(Map<String, dynamic> m) => Order(
+        id: m['id'] ?? '',
+        clientId: m['clientId'] ?? '',
+        clientName: m['clientName'] ?? '',
+        clientPhone: m['clientPhone'] ?? '',
+        address: m['address'] ?? '',
+        vehicle: m['vehicle'] ?? '',
+        target: m['target'] == 'home' ? DeliveryTarget.home : DeliveryTarget.garage,
+        lines: [
+          for (final l in (m['lines'] as List? ?? const []))
+            OrderLine.fromMap(Map<String, dynamic>.from(l as Map)),
+        ],
+        deliveryFee: (m['deliveryFee'] as num?)?.toDouble() ?? 0,
+        status: statusFromName(m['status'] as String?),
+        driverId: m['driverId'] as String?,
+        driverName: m['driverName'] as String?,
+        createdAt: m['createdAt'] is int
+            ? DateTime.fromMillisecondsSinceEpoch(m['createdAt'] as int)
+            : DateTime.now(),
+      );
+
   Order copyWith({OrderStatus? status, String? driverId, String? driverName}) =>
       Order(
         id: id, clientId: clientId, clientName: clientName,
@@ -226,5 +288,29 @@ class Order {
         status: status ?? this.status, createdAt: createdAt,
         driverId: driverId ?? this.driverId,
         driverName: driverName ?? this.driverName,
+      );
+}
+
+/// Réglages modifiables par l'Admin.
+class Settings {
+  final String adminPin;
+  final double deliveryFee;
+  final double driverPerDelivery;
+  const Settings({
+    required this.adminPin,
+    required this.deliveryFee,
+    required this.driverPerDelivery,
+  });
+
+  Map<String, Object?> toMap() => {
+        'adminPin': adminPin,
+        'deliveryFee': deliveryFee,
+        'driverPerDelivery': driverPerDelivery,
+      };
+  static Settings fromMap(Map<String, dynamic> m, Settings d) => Settings(
+        adminPin: (m['adminPin'] as String?) ?? d.adminPin,
+        deliveryFee: (m['deliveryFee'] as num?)?.toDouble() ?? d.deliveryFee,
+        driverPerDelivery:
+            (m['driverPerDelivery'] as num?)?.toDouble() ?? d.driverPerDelivery,
       );
 }

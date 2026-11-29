@@ -150,7 +150,7 @@ class _VehicleCard extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.directions_car_outlined),
               title: Text(v.full),
-              trailing: v == store.vehicle ? const Icon(Icons.check, color: C.green) : null,
+              trailing: v.id == store.vehicle?.id ? const Icon(Icons.check, color: C.green) : null,
               onTap: () {
                 store.selectVehicle(v);
                 Navigator.pop(ctx);
@@ -158,7 +158,7 @@ class _VehicleCard extends StatelessWidget {
             ),
           const Padding(
             padding: EdgeInsets.all(16),
-            child: Text('كرهبتك موش موجودة؟ قول للـAdmin يزيدها.',
+            child: Text('كرهبتك موش موجودة؟ الـAdmin ينجم يزيدها.',
                 style: TextStyle(color: C.muted, fontSize: 12)),
           ),
         ]),

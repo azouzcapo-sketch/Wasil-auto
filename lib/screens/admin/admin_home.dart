@@ -18,7 +18,7 @@ class _AdminHomeState extends State<AdminHome> {
   @override
   Widget build(BuildContext context) {
     final session = context.read<Session>();
-    const titles = ['لوحة التحكم', 'الكوموندات الكل', 'المحلات'];
+    const titles = ['لوحة التحكم', 'الكوموندات الكل', 'المحلات', 'الكراهب', 'الإعدادات'];
     return Scaffold(
       appBar: AppBar(
         title: Text('Admin · ${titles[_tab]}'),
@@ -28,6 +28,8 @@ class _AdminHomeState extends State<AdminHome> {
         _Dashboard(),
         _AllOrders(),
         _Shops(),
+        _Vehicles(),
+        _SettingsTab(),
       ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
@@ -36,6 +38,8 @@ class _AdminHomeState extends State<AdminHome> {
           NavigationDestination(icon: Icon(Icons.insights_outlined), label: 'الإحصائيات'),
           NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: 'الكوموندات'),
           NavigationDestination(icon: Icon(Icons.storefront_outlined), label: 'المحلات'),
+          NavigationDestination(icon: Icon(Icons.directions_car_outlined), label: 'الكراهب'),
+          NavigationDestination(icon: Icon(Icons.tune), label: 'الإعدادات'),
         ],
       ),
     );
@@ -313,5 +317,198 @@ class _Shops extends StatelessWidget {
       ),
     );
     if (result != null) await store.repo.saveShop(result);
+  }
+}
+
+// ---------------- Voitures ----------------
+
+class _Vehicles extends StatelessWidget {
+  const _Vehicles();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<Store>();
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: C.amber,
+        foregroundColor: C.navy,
+        onPressed: () => _add(context),
+        icon: const Icon(Icons.add),
+        label: const Text('زيد كرهبة'),
+      ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
+        const Text('الكراهب اللي يختار منهم الحريف، والمحل يختار مع أما موديل تمشي القطعة.',
+            style: TextStyle(color: C.muted, fontSize: 13)),
+        const SizedBox(height: 10),
+        for (final v in store.vehicles)
+          Panel(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              leading: const Icon(Icons.directions_car, color: C.navy),
+              title: Text(v.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(v.engine),
+              trailing: IconButton(
+                tooltip: 'فسّخ',
+                icon: const Icon(Icons.delete_outline, color: C.red),
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('تفسخ الكرهبة هاذي؟'),
+                      content: Text(v.full),
+                      actions: [
+                        TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: const Text('لا')),
+                        FilledButton(
+                            style: FilledButton.styleFrom(backgroundColor: C.red),
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text('فسّخ')),
+                      ],
+                    ),
+                  );
+                  if (ok == true) await store.deleteVehicle(v);
+                },
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Future<void> _add(BuildContext context) async {
+    final store = context.read<Store>();
+    final make = TextEditingController();
+    final model = TextEditingController();
+    final year = TextEditingController();
+    final engine = TextEditingController();
+    final v = await showDialog<Vehicle>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('كرهبة جديدة'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+                controller: make,
+                decoration: const InputDecoration(labelText: 'الماركة (مثلا Peugeot)')),
+            const SizedBox(height: 10),
+            TextField(
+                controller: model,
+                decoration: const InputDecoration(labelText: 'الموديل (مثلا 208)')),
+            const SizedBox(height: 10),
+            TextField(
+                controller: year,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'العام')),
+            const SizedBox(height: 10),
+            TextField(
+                controller: engine,
+                decoration: const InputDecoration(labelText: 'الموتور (مثلا 1.2 essence)')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('بطّل')),
+          FilledButton(
+            onPressed: () {
+              final y = int.tryParse(year.text.trim());
+              if (make.text.trim().isEmpty || model.text.trim().isEmpty || y == null) {
+                return;
+              }
+              Navigator.pop(ctx,
+                  Vehicle(make.text.trim(), model.text.trim(), y, engine.text.trim()));
+            },
+            child: const Text('سجّل'),
+          ),
+        ],
+      ),
+    );
+    if (v != null) await store.saveVehicle(v);
+  }
+}
+
+// ---------------- Réglages ----------------
+
+class _SettingsTab extends StatefulWidget {
+  const _SettingsTab();
+  @override
+  State<_SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends State<_SettingsTab> {
+  final _form = GlobalKey<FormState>();
+  late final Settings _s = context.read<Store>().settings;
+  late final _pin = TextEditingController(text: _s.adminPin);
+  late final _fee = TextEditingController(text: _s.deliveryFee.toStringAsFixed(3));
+  late final _driver =
+      TextEditingController(text: _s.driverPerDelivery.toStringAsFixed(3));
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _pin.dispose();
+    _fee.dispose();
+    _driver.dispose();
+    super.dispose();
+  }
+
+  double? _num(String v) => double.tryParse(v.trim().replaceAll(',', '.'));
+
+  Future<void> _save() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await context.read<Store>().saveSettings(Settings(
+            adminPin: _pin.text.trim(),
+            deliveryFee: _num(_fee.text)!,
+            driverPerDelivery: _num(_driver.text)!,
+          ));
+      messenger.showSnackBar(const SnackBar(content: Text('تسجّل ✓')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('ما تسجّلش. عاود.')));
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String? money3(String? v) {
+      final n = _num(v ?? '');
+      return (n == null || n < 0) ? 'رقم موش صحيح' : null;
+    }
+
+    return Form(
+      key: _form,
+      child: ListView(padding: const EdgeInsets.all(16), children: [
+        TextFormField(
+          controller: _pin,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+              labelText: 'كود الـAdmin', helperText: '4 أرقام على الأقل. ما تعطيه لحد.'),
+          validator: (v) => (v == null || v.trim().length < 4) ? 'على الأقل 4 أرقام' : null,
+        ),
+        const SizedBox(height: 14),
+        TextFormField(
+          controller: _fee,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'سوم التوصيل', suffixText: 'د.ت'),
+          validator: money3,
+        ),
+        const SizedBox(height: 14),
+        TextFormField(
+          controller: _driver,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+              labelText: 'ربح الليفرور على كل توصيلة', suffixText: 'د.ت'),
+          validator: money3,
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+          onPressed: _busy ? null : _save,
+          child: Text(_busy ? 'لحظة…' : 'سجّل الإعدادات'),
+        ),
+      ]),
+    );
   }
 }
