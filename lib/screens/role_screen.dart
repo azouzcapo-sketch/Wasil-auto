@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../state/app_state.dart';
 import '../theme.dart';
 import 'home_screen.dart';
 import 'driver_screen.dart';
@@ -30,6 +32,13 @@ class RoleScreen extends StatelessWidget {
               const Text('Pièce auto, twsilek fi 2 swaye3.',
                   style: TextStyle(color: AppColors.mutedOnDark, fontSize: 16)),
               const Spacer(),
+              Text(
+                context.watch<AppState>().isLive
+                    ? '● Connecté au serveur'
+                    : '○ Mode démo (données fictives)',
+                style: const TextStyle(color: AppColors.mutedOnDark, fontSize: 13),
+              ),
+              const SizedBox(height: 12),
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
                 onPressed: () => Navigator.of(context).push(

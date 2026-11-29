@@ -7,24 +7,47 @@ class AppState extends ChangeNotifier {
   final Repository repo;
   AppState(this.repo);
 
-  // ---------- Client ----------
+  bool get isLive => repo.isLive;
+
+  // ---------- Catalogue ----------
   List<Vehicle> vehicles = [];
   List<PartCategory> categories = [];
   List<Shop> shops = [];
   Vehicle? vehicle;
+
+  String shopName(String id) {
+    for (final s in shops) {
+      if (s.id == id) return s.name;
+    }
+    return id;
+  }
+
+  // ---------- Panier ----------
   final Map<String, (Part, int)> _cart = {};
   DeliveryTarget target = DeliveryTarget.garage;
-  Order? activeOrder;
-  Timer? _trackingTimer;
-
   static const double deliveryFee = 5;
+
+  // ---------- Commande en cours ----------
+  String? activeOrderId;
+  OrderStatus activeStatus = OrderStatus.confirmed;
+  double activeTotal = 0;
+  DeliveryTarget activeTarget = DeliveryTarget.garage;
+  StreamSubscription<OrderStatus>? _orderSub;
+
+  // ---------- Livreur ----------
+  List<DeliveryJob> jobs = [];
+  bool online = true;
+  StreamSubscription<List<DeliveryJob>>? _jobsSub;
 
   Future<void> init() async {
     vehicles = await repo.vehicles();
     categories = await repo.categories();
     shops = await repo.shops();
     vehicle ??= vehicles.isNotEmpty ? vehicles.first : null;
-    jobs = await repo.driverJobs();
+    _jobsSub = repo.watchJobs().listen((list) {
+      jobs = list;
+      notifyListeners();
+    });
     notifyListeners();
   }
 
@@ -55,67 +78,58 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<Order> placeOrder() async {
+  Future<void> placeOrder(Customer customer) async {
     final order = Order(
-      id: DateTime.now().millisecondsSinceEpoch.toString().substring(7),
+      id: '',
       lines: _cart.values.map((e) => OrderLine(e.$1, e.$2)).toList(),
       target: target,
       deliveryFee: deliveryFee,
       createdAt: DateTime.now(),
+      customer: customer,
     );
-    activeOrder = await repo.placeOrder(order);
+    final pickup = order.lines.map((l) => shopName(l.part.shopId)).toSet().join(', ');
+    final id = await repo.placeOrder(order, pickup: pickup);
+    activeOrderId = id;
+    activeTotal = order.total;
+    activeTarget = order.target;
+    activeStatus = OrderStatus.confirmed;
     _cart.clear();
-    _startDemoTracking();
-    notifyListeners();
-    return activeOrder!;
-  }
-
-  /// Démo : avance le statut toutes les 20 s. En production, le statut
-  /// viendra du serveur (push / websocket).
-  void _startDemoTracking() {
-    _trackingTimer?.cancel();
-    _trackingTimer = Timer.periodic(const Duration(seconds: 20), (t) {
-      final o = activeOrder;
-      if (o == null || o.status == OrderStatus.delivered) {
-        t.cancel();
-        return;
-      }
-      advanceOrder();
+    await _orderSub?.cancel();
+    _orderSub = repo.watchOrderStatus(id).listen((s) {
+      activeStatus = s;
+      notifyListeners();
     });
-  }
-
-  void advanceOrder() {
-    final o = activeOrder;
-    if (o == null || o.status == OrderStatus.delivered) return;
-    o.status = OrderStatus.values[o.status.index + 1];
     notifyListeners();
   }
 
-  // ---------- Livreur ----------
-  List<DeliveryJob> jobs = [];
-  bool online = true;
+  /// Démo sans livreur : faire avancer sa propre commande.
+  Future<void> advanceOrder() async {
+    final id = activeOrderId;
+    if (id == null) return;
+    final i = trackingSteps.indexOf(activeStatus);
+    if (i < 0 || i >= trackingSteps.length - 1) return;
+    await repo.setOrderStatus(id, trackingSteps[i + 1]);
+  }
 
   void toggleOnline() {
     online = !online;
     notifyListeners();
   }
 
-  Future<void> setJobStatus(DeliveryJob job, JobStatus s) async {
-    job.status = s;
-    await repo.updateJob(job);
-    notifyListeners();
-  }
+  Future<void> setJobStatus(DeliveryJob job, OrderStatus s) =>
+      repo.setOrderStatus(job.id, s);
 
   int get deliveredCount =>
-      jobs.where((j) => j.status == JobStatus.delivered).length;
+      jobs.where((j) => j.status == OrderStatus.delivered).length;
   double get cashCollected => jobs
-      .where((j) => j.status == JobStatus.delivered)
+      .where((j) => j.status == OrderStatus.delivered)
       .fold(0.0, (s, j) => s + j.cashToCollect);
   double get earnings => deliveredCount * 6.0; // [TARIF PAR COURSE]
 
   @override
   void dispose() {
-    _trackingTimer?.cancel();
+    _orderSub?.cancel();
+    _jobsSub?.cancel();
     super.dispose();
   }
 }

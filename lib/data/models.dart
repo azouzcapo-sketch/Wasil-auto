@@ -52,7 +52,7 @@ class Part {
 
 enum DeliveryTarget { home, garage }
 
-enum OrderStatus { confirmed, preparing, onTheWay, delivered }
+enum OrderStatus { confirmed, preparing, onTheWay, delivered, returned }
 
 extension OrderStatusLabel on OrderStatus {
   String get label => switch (this) {
@@ -60,7 +60,26 @@ extension OrderStatusLabel on OrderStatus {
         OrderStatus.preparing => 'Pièces vérifiées et emballées',
         OrderStatus.onTheWay => 'En route',
         OrderStatus.delivered => 'Livrée',
+        OrderStatus.returned => 'Retournée',
       };
+}
+
+OrderStatus orderStatusFromName(String? name) => OrderStatus.values
+    .firstWhere((s) => s.name == name, orElse: () => OrderStatus.confirmed);
+
+/// Les 4 étapes affichées au client (sans « retournée »).
+const trackingSteps = [
+  OrderStatus.confirmed,
+  OrderStatus.preparing,
+  OrderStatus.onTheWay,
+  OrderStatus.delivered,
+];
+
+class Customer {
+  final String name;
+  final String phone;
+  final String address;
+  const Customer(this.name, this.phone, this.address);
 }
 
 class OrderLine {
@@ -71,11 +90,12 @@ class OrderLine {
 }
 
 class Order {
-  final String id;
+  String id;
   final List<OrderLine> lines;
   final DeliveryTarget target;
   final double deliveryFee;
   final DateTime createdAt;
+  final Customer customer;
   OrderStatus status;
   Order({
     required this.id,
@@ -83,22 +103,22 @@ class Order {
     required this.target,
     required this.deliveryFee,
     required this.createdAt,
+    required this.customer,
     this.status = OrderStatus.confirmed,
   });
   double get total =>
       lines.fold(0.0, (s, l) => s + l.total) + deliveryFee;
 }
 
-enum JobStatus { open, delivered, returned }
-
+/// Une course vue par le livreur = une commande.
 class DeliveryJob {
-  final String id;
+  final String id; // = id de la commande
   final String client;
   final String phone;
   final String pickup;
   final String address;
   final double cashToCollect;
-  JobStatus status;
+  OrderStatus status;
   DeliveryJob({
     required this.id,
     required this.client,
@@ -106,6 +126,9 @@ class DeliveryJob {
     required this.pickup,
     required this.address,
     required this.cashToCollect,
-    this.status = JobStatus.open,
+    this.status = OrderStatus.confirmed,
   });
+
+  bool get isOpen =>
+      status != OrderStatus.delivered && status != OrderStatus.returned;
 }

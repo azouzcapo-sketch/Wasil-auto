@@ -14,10 +14,26 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Generate platform folders
+          cache: true
+      - name: Generate Android folder
         run: flutter create . --org tn.wasla --project-name wasla_auto --platforms android
+      - name: Android settings (minSdk 23, internet)
+        run: |
+          f=android/app/build.gradle.kts; [ -f "$f" ] || f=android/app/build.gradle
+          sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 23/' "$f"
+          grep -n "minSdk" "$f"
+          m=android/app/src/main/AndroidManifest.xml
+          grep -q "android.permission.INTERNET" "$m" || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$m"
       - run: flutter pub get
-      - run: flutter build apk --release
+      - name: Build
+        run: |
+          set -o pipefail
+          flutter build apk --release 2>&1 | tee build.log
+      - name: Report errors
+        if: failure()
+        run: |
+          grep -E "error|Error|ERROR|FAILURE|What went wrong" -A3 build.log | head -60 > errors.txt || true
+          while IFS= read -r line; do echo "::error::${line:0:400}"; done < errors.txt
       - uses: actions/upload-artifact@v4
         with:
           name: wasla-auto-apk

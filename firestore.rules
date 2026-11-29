@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Catalogue : lecture pour tous, écriture depuis la console seulement.
+    match /{col}/{id} {
+      allow read: if col in ['vehicles', 'categories', 'shops', 'parts'];
+    }
+    // Commandes : utilisateurs connectés (anonymes compris).
+    // ÉTAPE 2 (connexion par SMS + rôles) : limiter la lecture au client,
+    // au livreur et au magasin concernés.
+    match /orders/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.status == 'confirmed';
+      allow read: if request.auth != null;
+      allow update: if request.auth != null
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'updatedAt']);
+    }
+  }
+}

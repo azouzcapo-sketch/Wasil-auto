@@ -65,13 +65,13 @@ class HomeScreen extends StatelessWidget {
           ]),
         ],
       ),
-      floatingActionButton: state.activeOrder == null
+      floatingActionButton: state.activeOrderId == null
           ? null
           : FloatingActionButton.extended(
               backgroundColor: AppColors.ink,
               foregroundColor: Colors.white,
               icon: const Icon(Icons.local_shipping_outlined),
-              label: Text(state.activeOrder!.status.label),
+              label: Text(state.activeStatus.label),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => const TrackingScreen())),
             ),

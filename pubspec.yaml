@@ -12,6 +12,10 @@ dependencies:
   provider: ^6.1.2
   google_fonts: ^6.2.1
   url_launcher: ^6.3.0
+  # Firebase : la version la plus récente compatible est choisie.
+  firebase_core: any
+  firebase_auth: any
+  cloud_firestore: any
 
 dev_dependencies:
   flutter_test:

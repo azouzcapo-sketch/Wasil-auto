@@ -119,10 +119,14 @@ class _JobCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, bg, fg) = switch (job.status) {
-      JobStatus.open => ('À livrer', AppColors.amberSoft, AppColors.amberText),
-      JobStatus.delivered => ('Livré', AppColors.greenSoft, AppColors.greenText),
-      JobStatus.returned => ('Retour', AppColors.redSoft, AppColors.redText),
+      OrderStatus.confirmed ||
+      OrderStatus.preparing =>
+        ('À récupérer', AppColors.amberSoft, AppColors.amberText),
+      OrderStatus.onTheWay => ('En route', AppColors.amberSoft, AppColors.amberText),
+      OrderStatus.delivered => ('Livré', AppColors.greenSoft, AppColors.greenText),
+      OrderStatus.returned => ('Retour', AppColors.redSoft, AppColors.redText),
     };
+    final onTheWay = job.status == OrderStatus.onTheWay;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
@@ -150,19 +154,20 @@ class _JobCard extends StatelessWidget {
           Text('Livrer : ${job.address}', style: const TextStyle(fontSize: 13)),
           Text('À encaisser : ${formatDt(job.cashToCollect)}',
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          if (job.status == JobStatus.open) ...[
+          if (job.isOpen) ...[
             const SizedBox(height: 10),
             Row(children: [
               Expanded(
                 child: FilledButton(
-                  onPressed: () => state.setJobStatus(job, JobStatus.delivered),
-                  child: const Text('Livré'),
+                  onPressed: () => state.setJobStatus(job,
+                      onTheWay ? OrderStatus.delivered : OrderStatus.onTheWay),
+                  child: Text(onTheWay ? 'Livré' : 'Pièces récupérées'),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () => state.setJobStatus(job, JobStatus.returned),
+                  onPressed: () => state.setJobStatus(job, OrderStatus.returned),
                   child: const Text('Retour'),
                 ),
               ),

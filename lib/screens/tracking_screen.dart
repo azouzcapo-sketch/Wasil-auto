@@ -13,13 +13,14 @@ class TrackingScreen extends StatelessWidget {
     OrderStatus.preparing: 'Préparation des pièces…',
     OrderStatus.onTheWay: 'Le livreur est en route',
     OrderStatus.delivered: 'Pièces livrées, bonne route !',
+    OrderStatus.returned: 'Commande retournée',
   };
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final order = state.activeOrder;
-    if (order == null) {
+    final orderId = state.activeOrderId;
+    if (orderId == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Mes commandes')),
         body: const Center(child: Text('Ma fama 7atta commande en cours.')),
@@ -55,18 +56,18 @@ class TrackingScreen extends StatelessWidget {
               padding: const EdgeInsets.all(20),
               children: [
                 Text(
-                    'Commande #${order.id} · ${order.target == DeliveryTarget.garage ? 'Livraison au garage' : 'Livraison à domicile'}',
+                    'Commande #${orderId.length > 6 ? orderId.substring(0, 6).toUpperCase() : orderId} · ${state.activeTarget == DeliveryTarget.garage ? 'Livraison au garage' : 'Livraison à domicile'}',
                     style: const TextStyle(fontSize: 13, color: AppColors.muted)),
                 const SizedBox(height: 4),
-                Text(_headlines[order.status]!, style: t.titleLarge),
+                Text(_headlines[state.activeStatus]!, style: t.titleLarge),
                 const SizedBox(height: 18),
-                for (final s in OrderStatus.values)
+                for (final s in trackingSteps)
                   _StepRow(
                     status: s,
-                    current: order.status,
-                    isLast: s == OrderStatus.values.last,
+                    current: state.activeStatus,
+                    isLast: s == trackingSteps.last,
                     subtitle: s == OrderStatus.delivered
-                        ? 'À payer : ${formatDt(order.total)}'
+                        ? 'À payer : ${formatDt(state.activeTotal)}'
                         : null,
                   ),
                 const SizedBox(height: 12),
@@ -99,7 +100,9 @@ class TrackingScreen extends StatelessWidget {
                   ]),
                 ),
                 const SizedBox(height: 16),
-                if (order.status != OrderStatus.delivered)
+                if (!state.isLive &&
+                    state.activeStatus != OrderStatus.delivered &&
+                    state.activeStatus != OrderStatus.returned)
                   OutlinedButton(
                     onPressed: state.advanceOrder,
                     child: const Text('Démo : étape suivante'),
@@ -126,7 +129,9 @@ class _StepRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final done = status.index <= current.index;
+    final cur = trackingSteps.indexOf(current);
+    final me = trackingSteps.indexOf(status);
+    final done = cur >= 0 && me <= cur;
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -145,7 +150,7 @@ class _StepRow extends StatelessWidget {
               Expanded(
                 child: Container(
                   width: 2,
-                  color: status.index < current.index
+                  color: cur >= 0 && me < cur
                       ? AppColors.accent
                       : AppColors.line,
                 ),

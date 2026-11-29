@@ -28,8 +28,23 @@ class _PartsScreenState extends State<PartsScreen> {
   }
 
   Future<void> _order(AppState state) async {
+    final customer = await showModalBottomSheet<Customer>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _CheckoutSheet(),
+    );
+    if (customer == null || !mounted) return;
     setState(() => _ordering = true);
-    await state.placeOrder();
+    try {
+      await state.placeOrder(customer);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _ordering = false);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Commande ma t3addetch. Thabbet fil connexion w 3awed.')));
+      }
+      return;
+    }
     if (!mounted) return;
     setState(() => _ordering = false);
     Navigator.of(context).pushReplacement(
@@ -98,7 +113,7 @@ class _PartCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final qty = state.qtyOf(part);
-    final shop = MockRepository.shopById(part.shopId);
+    final shopName = state.shopName(part.shopId);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -148,8 +163,8 @@ class _PartCard extends StatelessWidget {
                             fontWeight: FontWeight.w700, fontSize: 16)),
                     Text(
                         part.inStock
-                            ? 'En stock · ${shop.name}'
-                            : 'Dispo demain · ${shop.name}',
+                            ? 'En stock · $shopName'
+                            : 'Dispo demain · $shopName',
                         style: const TextStyle(
                             fontSize: 12, color: AppColors.muted)),
                   ],
@@ -243,6 +258,86 @@ class _CartBar extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CheckoutSheet extends StatefulWidget {
+  const _CheckoutSheet();
+  @override
+  State<_CheckoutSheet> createState() => _CheckoutSheetState();
+}
+
+class _CheckoutSheetState extends State<_CheckoutSheet> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _address = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  String? _required(String? v) =>
+      (v == null || v.trim().isEmpty) ? 'Obligatoire' : null;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+          20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Win nwasslou?', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _name,
+              decoration: const InputDecoration(
+                  labelText: 'Nom (ou nom du garage)', border: OutlineInputBorder()),
+              validator: _required,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                  labelText: 'Téléphone', border: OutlineInputBorder()),
+              validator: (v) => (v == null || v.replaceAll(RegExp(r'\D'), '').length < 8)
+                  ? 'Numéro invalide'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _address,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                  labelText: 'Adresse de livraison', border: OutlineInputBorder()),
+              validator: _required,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
+              onPressed: () {
+                if (_form.currentState!.validate()) {
+                  Navigator.pop(
+                      context,
+                      Customer(_name.text.trim(), _phone.text.trim(),
+                          _address.text.trim()));
+                }
+              },
+              child: const Text('Confirmer la commande'),
+            ),
+          ],
+        ),
       ),
     );
   }
