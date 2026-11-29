@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
+import '../main.dart' show firebaseError;
 import '../data/models.dart';
 import '../state/session.dart';
 import '../state/store.dart';
@@ -157,6 +158,14 @@ class _LoginScreenState extends State<LoginScreen> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: C.onNavyMuted, fontSize: 12),
               ),
+              if (!store.isLive && firebaseError != null) ...[
+                const SizedBox(height: 8),
+                SelectableText(
+                  'السبب: ${firebaseError!.length > 300 ? firebaseError!.substring(0, 300) : firebaseError!}',
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(color: C.amber, fontSize: 11),
+                ),
+              ],
             ],
           ),
         ),

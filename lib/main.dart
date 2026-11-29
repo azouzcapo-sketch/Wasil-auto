@@ -33,6 +33,9 @@ Future<void> main() async {
   ));
 }
 
+/// Raison du passage en mode démo (affichée sur l'écran de connexion).
+String? firebaseError;
+
 /// Firebase si configuré et joignable, sinon mode démo.
 Future<Repository> _openRepository() async {
   if (!FirebaseConfig.isConfigured) return DemoRepository();
@@ -43,6 +46,7 @@ Future<Repository> _openRepository() async {
     return repo;
   } catch (e) {
     debugPrint('Firebase indisponible, mode démo : $e');
+    firebaseError = e.toString();
     return DemoRepository();
   }
 }
