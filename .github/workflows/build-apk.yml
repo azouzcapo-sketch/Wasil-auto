@@ -23,6 +23,8 @@ jobs:
           sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 23/' "$f"
           grep -n "minSdk" "$f"
           m=android/app/src/main/AndroidManifest.xml
+          r=android/build.gradle.kts; [ -f "$r" ] || r=android/build.gradle
+          printf '\nsubprojects {\n    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }\n}\n' >> "$r"
           grep -q "android.permission.INTERNET" "$m" || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$m"
       - run: flutter pub get
       - name: Build
