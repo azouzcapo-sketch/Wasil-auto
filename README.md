@@ -21,9 +21,14 @@ Automatique : chaque envoi sur GitHub lance `.github/workflows/build-apk.yml`. L
 
 Sans configuration, l'app marche en **mode démo** : tout reste sur le téléphone. Pour partager les données entre téléphones, remplir `FirebaseConfig` dans `lib/config.dart` avec les valeurs de `google-services.json` (application Android `tn.wasili.wasili_auto`), puis publier `firestore.rules` dans la console Firebase.
 
+## Donner le rôle Admin (avec Firebase)
+
+Par sécurité, l'app ne peut pas créer un Admin. Après la première connexion :
+console Firebase → Firestore → `users` → créer le document dont l'identifiant est l'UID
+(Authentication → Utilisateurs), avec `role = "admin"`, `name`, `phone`.
+
 ## À régler avant de publier
 
-- `AppConfig.adminPin` dans `lib/config.dart` (code Admin, `0000` par défaut).
-- `AppConfig.deliveryFee` et `driverPerDelivery`.
+- Code Admin (`0000` au départ), frais de livraison et part du livreur : Admin → الإعدادات.
 - Remplacer les noms de magasins, `[MARQUE]`, `[RÉF]` et les numéros `+216 00 000 000` de `lib/data/seed.dart`.
 - Prochaines étapes : connexion par SMS, règles par rôle, photos des pièces, notifications, carte GPS, paiement en ligne.
