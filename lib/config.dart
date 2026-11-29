@@ -1,14 +1,24 @@
 import 'package:firebase_core/firebase_core.dart';
 
-/// Configuration Firebase (Android), à remplir avec les valeurs du fichier
-/// google-services.json de ton projet Firebase :
+class AppConfig {
+  static const appName = 'Wasili Auto';
+
+  /// Code d'accès à l'espace Admin. À CHANGER avant de publier.
+  static const adminPin = '0000';
+
+  /// Frais de livraison par commande (DT).
+  static const deliveryFee = 7.0;
+
+  /// Part du livreur par course livrée (DT). [À AJUSTER]
+  static const driverPerDelivery = 5.0;
+}
+
+/// Firebase (Android) : valeurs du fichier google-services.json.
 ///   apiKey            ← client[0].api_key[0].current_key
 ///   appId             ← client[0].client_info.mobilesdk_app_id
 ///   messagingSenderId ← project_info.project_number
 ///   projectId         ← project_info.project_id
-///
-/// Tant que ces valeurs ne sont pas remplies, l'application utilise les
-/// données fictives.
+/// Tant qu'elles ne sont pas remplies : mode démo (données sur le téléphone).
 class FirebaseConfig {
   static const apiKey = 'A_REMPLIR';
   static const appId = 'A_REMPLIR';

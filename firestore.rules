@@ -1,27 +1,40 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Catalogue : lecture pour tous, écriture depuis la console seulement.
-    match /{col}/{id} {
-      allow read: if col in ['vehicles', 'categories', 'shops', 'parts'];
+    function signedIn() { return request.auth != null; }
+
+    // Profils : chacun écrit le sien.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid;
     }
-    // Pièces : les magasins ajoutent / modifient depuis l'app.
-    // ÉTAPE 2 : limiter au compte du magasin (shopId == magasin du compte).
+
+    // Catalogue : lecture pour tous.
+    match /vehicles/{id}   { allow read: if true; }
+    match /categories/{id} { allow read: if true; }
+
+    // Magasins et pièces : modifiés depuis l'app (magasin / admin).
+    // ÉTAPE SUIVANTE : vérifier le rôle dans users/{uid}.
+    match /shops/{id} {
+      allow read: if true;
+      allow write: if signedIn();
+    }
     match /parts/{id} {
-      allow write: if request.auth != null
-        && request.resource.data.price is number
-        && request.resource.data.price > 0;
+      allow read: if true;
+      allow write: if signedIn()
+        && (request.resource == null
+            || (request.resource.data.price is number && request.resource.data.price > 0));
     }
-    // Commandes : utilisateurs connectés (anonymes compris).
-    // ÉTAPE 2 (connexion par SMS + rôles) : limiter la lecture au client,
-    // au livreur et au magasin concernés.
+
+    // Commandes.
     match /orders/{id} {
-      allow create: if request.auth != null
-        && request.resource.data.status == 'confirmed';
-      allow read: if request.auth != null;
-      allow update: if request.auth != null
+      allow create: if signedIn()
+        && request.resource.data.clientId == request.auth.uid
+        && request.resource.data.status == 'placed';
+      allow read: if signedIn();
+      allow update: if signedIn()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'updatedAt']);
+             .hasOnly(['status', 'driverId', 'driverName', 'updatedAt']);
     }
   }
 }

@@ -1,154 +1,143 @@
 import 'dart:async';
-import 'catalog_seed.dart';
 import 'models.dart';
+import 'seed.dart';
 
-/// Contrat d'accès aux données. Deux implémentations :
-/// - [MockRepository] : données fictives en mémoire (sans Firebase).
-/// - FirestoreRepository : données partagées en temps réel (Firebase).
+/// Accès aux données. Deux versions :
+/// - [DemoRepository] : tout reste sur le téléphone (mode démo).
+/// - FirestoreRepository : partagé en temps réel entre tous les téléphones.
 abstract class Repository {
-  /// Connexion, préparation des données.
-  Future<void> init();
+  bool get isLive;
+
+  /// Connexion (anonyme pour l'instant). Renvoie l'identifiant de l'appareil.
+  Future<String> signIn();
+  Future<void> saveProfile(Profile p);
 
   Future<List<Vehicle>> vehicles();
   Future<List<PartCategory>> categories();
-  Future<List<Shop>> shops();
-  Future<List<Part>> parts({required String categoryId, Vehicle? vehicle});
 
-  /// Recherche par nom, marque ou référence (toutes catégories).
-  Future<List<Part>> searchParts(String query, {Vehicle? vehicle});
+  Stream<List<Shop>> watchShops();
+  Future<void> saveShop(Shop s);
 
-  /// Pièces d'un magasin (espace magasin).
-  Future<List<Part>> shopParts(String shopId);
+  Future<List<Part>> parts({String? categoryId, String? shopId});
+  Future<void> savePart(Part p);
+  Future<void> deletePart(String id);
 
-  /// Ajoute (id vide) ou modifie une pièce.
-  Future<void> savePart(Part part);
-
-  /// Enregistre la commande et renvoie son identifiant.
-  Future<String> placeOrder(Order order, {required String pickup});
-
-  /// Statut d'une commande, en temps réel.
-  Stream<OrderStatus> watchOrderStatus(String orderId);
-
-  /// Courses du livreur (les commandes), en temps réel.
-  Stream<List<DeliveryJob>> watchJobs();
-
-  Future<void> setOrderStatus(String orderId, OrderStatus status);
-
-  /// Vrai si les données sont partagées entre téléphones.
-  bool get isLive;
+  Future<String> placeOrder(Order o);
+  Stream<List<Order>> watchOrders();
+  Future<void> updateOrder(String id,
+      {OrderStatus? status, String? driverId, String? driverName});
 }
 
-/// Recherche simple : tous les mots doivent apparaître (sans accents).
-bool matchesQuery(Part p, String query) {
-  String norm(String s) => s
+/// Recherche : chaque mot doit apparaître dans le nom, la marque ou la réf.
+bool matchesQuery(Part p, String q) {
+  String n(String s) => s
       .toLowerCase()
       .replaceAll(RegExp('[éèêë]'), 'e')
       .replaceAll(RegExp('[àâä]'), 'a')
       .replaceAll(RegExp('[îï]'), 'i')
       .replaceAll(RegExp('[ôö]'), 'o')
       .replaceAll(RegExp('[ûüù]'), 'u')
-      .replaceAll('ç', 'c');
-  final hay = norm('${p.name} ${p.brand} ${p.reference}');
-  return norm(query).split(RegExp(r'\s+')).where((w) => w.isNotEmpty).every(hay.contains);
+      .replaceAll('ç', 'c')
+      .replaceAll(RegExp('[أإآ]'), 'ا')
+      .replaceAll('ة', 'ه');
+  final hay = n('${p.name} ${p.brand} ${p.reference}');
+  return n(q)
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .every(hay.contains);
 }
 
-class MockRepository implements Repository {
-  final List<Part> _parts = List.of(CatalogSeed.parts);
-  final _jobs = <DeliveryJob>[
-    DeliveryJob(id: 'demo1', client: 'Garage Slim', phone: '+216 00 000 000', pickup: 'Auto Pièces Ennour', address: 'Ben Arous, zone industrielle', cashToCollect: 90),
-    DeliveryJob(id: 'demo2', client: 'Youssef K.', phone: '+216 00 000 000', pickup: 'Batterie Center Radès', address: 'Radès, cité Mellaha', cashToCollect: 245),
-  ];
-  final _changes = StreamController<void>.broadcast();
+class DemoRepository implements Repository {
+  final _parts = List<Part>.of(Seed.parts);
+  final _shops = List<Shop>.of(Seed.shops);
+  final _orders = <Order>[];
+  final _shopsCtrl = StreamController<List<Shop>>.broadcast();
+  final _ordersCtrl = StreamController<List<Order>>.broadcast();
+  int _seq = 0;
 
-  Future<T> _delay<T>(T v) =>
-      Future.delayed(const Duration(milliseconds: 200), () => v);
+  String _id(String p) => '$p${DateTime.now().millisecondsSinceEpoch}${_seq++}';
 
   @override
   bool get isLive => false;
 
   @override
-  Future<void> init() async {}
+  Future<String> signIn() async => 'demo-user';
+  @override
+  Future<void> saveProfile(Profile p) async {}
 
   @override
-  Future<List<Vehicle>> vehicles() => _delay(CatalogSeed.vehicles);
+  Future<List<Vehicle>> vehicles() async => Seed.vehicles;
   @override
-  Future<List<PartCategory>> categories() => _delay(CatalogSeed.categories);
-  @override
-  Future<List<Shop>> shops() => _delay(CatalogSeed.shops);
+  Future<List<PartCategory>> categories() async => Seed.categories;
 
   @override
-  Future<List<Part>> parts({required String categoryId, Vehicle? vehicle}) =>
-      _delay(_parts
-          .where((p) => p.categoryId == categoryId)
-          .where((p) => vehicle == null || p.fitsVehicle(vehicle))
-          .toList());
+  Stream<List<Shop>> watchShops() async* {
+    yield List.of(_shops);
+    yield* _shopsCtrl.stream;
+  }
 
   @override
-  Future<List<Part>> searchParts(String query, {Vehicle? vehicle}) => _delay(
-      _parts
-          .where((p) => matchesQuery(p, query))
-          .where((p) => vehicle == null || p.fitsVehicle(vehicle))
-          .toList());
-
-  @override
-  Future<List<Part>> shopParts(String shopId) =>
-      _delay(_parts.where((p) => p.shopId == shopId).toList());
-
-  @override
-  Future<void> savePart(Part part) async {
-    final i = _parts.indexWhere((p) => p.id == part.id);
-    if (part.id.isEmpty || i < 0) {
-      _parts.add(part.copyWith(id: 'local${_parts.length + 1}'));
+  Future<void> saveShop(Shop s) async {
+    final i = _shops.indexWhere((x) => x.id == s.id);
+    if (i < 0) {
+      _shops.add(Shop(
+          id: s.id.isEmpty ? _id('shop') : s.id,
+          name: s.name, city: s.city, phone: s.phone, active: s.active));
     } else {
-      _parts[i] = part;
+      _shops[i] = s;
+    }
+    _shopsCtrl.add(List.of(_shops));
+  }
+
+  @override
+  Future<List<Part>> parts({String? categoryId, String? shopId}) async =>
+      _parts
+          .where((p) => categoryId == null || p.categoryId == categoryId)
+          .where((p) => shopId == null || p.shopId == shopId)
+          .toList();
+
+  @override
+  Future<void> savePart(Part p) async {
+    final i = _parts.indexWhere((x) => x.id == p.id);
+    if (p.id.isEmpty || i < 0) {
+      _parts.add(p.copyWith(id: _id('part')));
+    } else {
+      _parts[i] = p;
     }
   }
 
   @override
-  Future<String> placeOrder(Order order, {required String pickup}) async {
-    final id = DateTime.now().millisecondsSinceEpoch.toString().substring(7);
-    _jobs.insert(
+  Future<void> deletePart(String id) async =>
+      _parts.removeWhere((p) => p.id == id);
+
+  @override
+  Future<String> placeOrder(Order o) async {
+    final id = _id('');
+    _orders.insert(
         0,
-        DeliveryJob(
-          id: id,
-          client: order.customer.name,
-          phone: order.customer.phone,
-          pickup: pickup,
-          address: order.customer.address,
-          cashToCollect: order.total,
+        Order(
+          id: id, clientId: o.clientId, clientName: o.clientName,
+          clientPhone: o.clientPhone, address: o.address, vehicle: o.vehicle,
+          target: o.target, lines: o.lines, deliveryFee: o.deliveryFee,
+          status: OrderStatus.placed, createdAt: DateTime.now(),
         ));
-    _changes.add(null);
-    return _delay(id);
-  }
-
-  OrderStatus _statusOf(String id) {
-    for (final j in _jobs) {
-      if (j.id == id) return j.status;
-    }
-    return OrderStatus.confirmed;
+    _ordersCtrl.add(List.of(_orders));
+    return id;
   }
 
   @override
-  Stream<OrderStatus> watchOrderStatus(String orderId) async* {
-    yield _statusOf(orderId);
-    await for (final _ in _changes.stream) {
-      yield _statusOf(orderId);
-    }
+  Stream<List<Order>> watchOrders() async* {
+    yield List.of(_orders);
+    yield* _ordersCtrl.stream;
   }
 
   @override
-  Stream<List<DeliveryJob>> watchJobs() async* {
-    yield List.of(_jobs);
-    await for (final _ in _changes.stream) {
-      yield List.of(_jobs);
-    }
-  }
-
-  @override
-  Future<void> setOrderStatus(String orderId, OrderStatus status) async {
-    for (final j in _jobs) {
-      if (j.id == orderId) j.status = status;
-    }
-    _changes.add(null);
+  Future<void> updateOrder(String id,
+      {OrderStatus? status, String? driverId, String? driverName}) async {
+    final i = _orders.indexWhere((o) => o.id == id);
+    if (i < 0) return;
+    _orders[i] = _orders[i]
+        .copyWith(status: status, driverId: driverId, driverName: driverName);
+    _ordersCtrl.add(List.of(_orders));
   }
 }

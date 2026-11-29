@@ -1,18 +1,18 @@
 import 'package:cloud_firestore/cloud_firestore.dart' hide Order;
 import 'package:firebase_auth/firebase_auth.dart';
-import 'catalog_seed.dart';
 import 'models.dart';
 import 'repository.dart';
+import 'seed.dart';
 
-/// Données partagées en temps réel avec Firebase (Firestore).
-///
-/// Collections :
-///   vehicles/{id}    make, model, year, engine
-///   categories/{id}  label, order
-///   shops/{id}       name, rating, eta, deliveryFee
-///   parts/{id}       categoryId, name, brand, reference, price, shopId, inStock, fits[]
-///   orders/{id}      customerName, phone, address, target, pickup, lines[],
-///                    deliveryFee, total, status, uid, createdAt
+/// Données partagées (Firebase Firestore).
+///   users/{uid}       name, phone, role, shopId, address
+///   vehicles/{id}     make, model, year, engine
+///   categories/{id}   label, order
+///   shops/{id}        name, city, phone, active
+///   parts/{id}        categoryId, name, brand, reference, price, shopId, stock, fits[]
+///   orders/{id}       clientId, clientName, clientPhone, address, vehicle, target,
+///                     lines[], shopIds[], deliveryFee, total, status,
+///                     driverId, driverName, createdAt, updatedAt
 class FirestoreRepository implements Repository {
   final _db = FirebaseFirestore.instance;
 
@@ -20,51 +20,42 @@ class FirestoreRepository implements Repository {
   bool get isLive => true;
 
   @override
-  Future<void> init() async {
+  Future<String> signIn() async {
     final auth = FirebaseAuth.instance;
-    if (auth.currentUser == null) {
-      await auth.signInAnonymously();
-    }
+    final user = auth.currentUser ?? (await auth.signInAnonymously()).user!;
     await _seedIfEmpty();
+    return user.uid;
   }
 
-  /// Remplit le catalogue la première fois (base vide, Firestore en mode test).
   Future<void> _seedIfEmpty() async {
     try {
-      final existing = await _db.collection('categories').limit(1).get();
-      if (existing.docs.isNotEmpty) return;
-      final batch = _db.batch();
-      for (var i = 0; i < CatalogSeed.vehicles.length; i++) {
-        final v = CatalogSeed.vehicles[i];
-        batch.set(_db.collection('vehicles').doc('v$i'), {
-          'make': v.make, 'model': v.model, 'year': v.year, 'engine': v.engine,
-        });
+      final any = await _db.collection('categories').limit(1).get();
+      if (any.docs.isNotEmpty) return;
+      final b = _db.batch();
+      for (var i = 0; i < Seed.vehicles.length; i++) {
+        final v = Seed.vehicles[i];
+        b.set(_db.collection('vehicles').doc('v$i'),
+            {'make': v.make, 'model': v.model, 'year': v.year, 'engine': v.engine});
       }
-      for (var i = 0; i < CatalogSeed.categories.length; i++) {
-        final c = CatalogSeed.categories[i];
-        batch.set(_db.collection('categories').doc(c.id),
-            {'label': c.label, 'order': i});
+      for (var i = 0; i < Seed.categories.length; i++) {
+        final c = Seed.categories[i];
+        b.set(_db.collection('categories').doc(c.id), {'label': c.label, 'order': i});
       }
-      for (final s in CatalogSeed.shops) {
-        batch.set(_db.collection('shops').doc(s.id), {
-          'name': s.name, 'rating': s.rating, 'eta': s.eta,
-          'deliveryFee': s.deliveryFee,
-        });
+      for (final s in Seed.shops) {
+        b.set(_db.collection('shops').doc(s.id), _shopMap(s));
       }
-      for (final p in CatalogSeed.parts) {
-        batch.set(_db.collection('parts').doc(p.id), {
-          'categoryId': p.categoryId, 'name': p.name, 'brand': p.brand,
-          'reference': p.reference, 'price': p.price, 'shopId': p.shopId,
-          'inStock': p.inStock, 'fits': p.fits,
-        });
+      for (final p in Seed.parts) {
+        b.set(_db.collection('parts').doc(p.id), _partMap(p));
       }
-      await batch.commit();
+      await b.commit();
     } on FirebaseException {
-      // Règles fermées : le catalogue doit être rempli depuis la console.
+      // Règles fermées : remplir le catalogue depuis la console Firebase.
     }
   }
 
-  double _num(Object? v) => (v as num?)?.toDouble() ?? 0;
+  @override
+  Future<void> saveProfile(Profile p) =>
+      _db.collection('users').doc(p.id).set(p.toMap());
 
   @override
   Future<List<Vehicle>> vehicles() async {
@@ -79,140 +70,136 @@ class FirestoreRepository implements Repository {
   @override
   Future<List<PartCategory>> categories() async {
     final q = await _db.collection('categories').orderBy('order').get();
-    return q.docs
-        .map((d) => PartCategory(d.id, d.data()['label'] ?? d.id))
-        .toList();
+    return q.docs.map((d) => PartCategory(d.id, d.data()['label'] ?? d.id)).toList();
   }
 
+  Map<String, Object?> _shopMap(Shop s) =>
+      {'name': s.name, 'city': s.city, 'phone': s.phone, 'active': s.active};
+
   @override
-  Future<List<Shop>> shops() async {
-    final q = await _db.collection('shops').get();
-    return q.docs.map((d) {
-      final m = d.data();
-      return Shop(d.id, m['name'] ?? '', _num(m['rating']), m['eta'] ?? '',
-          _num(m['deliveryFee']));
-    }).toList();
+  Stream<List<Shop>> watchShops() =>
+      _db.collection('shops').snapshots().map((q) => q.docs.map((d) {
+            final m = d.data();
+            return Shop(
+              id: d.id,
+              name: m['name'] ?? '',
+              city: m['city'] ?? '',
+              phone: m['phone'] ?? '',
+              active: m['active'] ?? true,
+            );
+          }).toList());
+
+  @override
+  Future<void> saveShop(Shop s) async {
+    final col = _db.collection('shops');
+    if (s.id.isEmpty) {
+      await col.add(_shopMap(s));
+    } else {
+      await col.doc(s.id).set(_shopMap(s));
+    }
   }
+
+  Map<String, Object?> _partMap(Part p) => {
+        'categoryId': p.categoryId, 'name': p.name, 'brand': p.brand,
+        'reference': p.reference, 'price': p.price, 'shopId': p.shopId,
+        'stock': p.stock, 'fits': p.fits,
+      };
 
   Part _part(DocumentSnapshot<Map<String, dynamic>> d) {
-      final m = d.data() ?? const <String, dynamic>{};
-      return Part(
-        id: d.id,
-        categoryId: m['categoryId'] ?? '',
-        name: m['name'] ?? '',
-        brand: m['brand'] ?? '',
-        reference: m['reference'] ?? '',
-        price: _num(m['price']),
-        shopId: m['shopId'] ?? '',
-        inStock: m['inStock'] ?? true,
-        fits: List<String>.from(m['fits'] ?? const []),
-      );
+    final m = d.data() ?? const <String, dynamic>{};
+    return Part(
+      id: d.id,
+      categoryId: m['categoryId'] ?? '',
+      name: m['name'] ?? '',
+      brand: m['brand'] ?? '',
+      reference: m['reference'] ?? '',
+      price: (m['price'] as num?)?.toDouble() ?? 0,
+      shopId: m['shopId'] ?? '',
+      stock: (m['stock'] as num?)?.toInt() ?? 0,
+      fits: List<String>.from(m['fits'] ?? const []),
+    );
   }
 
   @override
-  Future<List<Part>> parts({required String categoryId, Vehicle? vehicle}) async {
-    final q = await _db
-        .collection('parts')
-        .where('categoryId', isEqualTo: categoryId)
-        .get();
-    return q.docs
-        .map(_part)
-        .where((p) => vehicle == null || p.fitsVehicle(vehicle))
-        .toList();
-  }
-
-  /// Catalogue petit : on filtre sur le téléphone. Pour des milliers de
-  /// pièces, passer à un moteur de recherche (Algolia, Typesense…).
-  @override
-  Future<List<Part>> searchParts(String query, {Vehicle? vehicle}) async {
-    final q = await _db.collection('parts').get();
-    return q.docs
-        .map(_part)
-        .where((p) => matchesQuery(p, query))
-        .where((p) => vehicle == null || p.fitsVehicle(vehicle))
-        .toList();
-  }
-
-  @override
-  Future<List<Part>> shopParts(String shopId) async {
-    final q = await _db
-        .collection('parts')
-        .where('shopId', isEqualTo: shopId)
-        .get();
-    return q.docs.map(_part).toList();
+  Future<List<Part>> parts({String? categoryId, String? shopId}) async {
+    Query<Map<String, dynamic>> q = _db.collection('parts');
+    if (categoryId != null) q = q.where('categoryId', isEqualTo: categoryId);
+    if (shopId != null) q = q.where('shopId', isEqualTo: shopId);
+    final r = await q.get();
+    return r.docs.map(_part).toList();
   }
 
   @override
   Future<void> savePart(Part p) async {
-    final data = {
-      'categoryId': p.categoryId, 'name': p.name, 'brand': p.brand,
-      'reference': p.reference, 'price': p.price, 'shopId': p.shopId,
-      'inStock': p.inStock, 'fits': p.fits,
-      'updatedAt': FieldValue.serverTimestamp(),
-    };
     final col = _db.collection('parts');
     if (p.id.isEmpty) {
-      await col.add(data);
+      await col.add(_partMap(p));
     } else {
-      await col.doc(p.id).set(data);
+      await col.doc(p.id).set(_partMap(p));
     }
   }
 
   @override
-  Future<String> placeOrder(Order order, {required String pickup}) async {
+  Future<void> deletePart(String id) => _db.collection('parts').doc(id).delete();
+
+  @override
+  Future<String> placeOrder(Order o) async {
     final ref = await _db.collection('orders').add({
-      'customerName': order.customer.name,
-      'phone': order.customer.phone,
-      'address': order.customer.address,
-      'target': order.target.name,
-      'pickup': pickup,
-      'lines': [
-        for (final l in order.lines)
-          {
-            'partId': l.part.id,
-            'name': l.part.name,
-            'price': l.part.price,
-            'qty': l.qty,
-          }
-      ],
-      'deliveryFee': order.deliveryFee,
-      'total': order.total,
-      'status': OrderStatus.confirmed.name,
-      'uid': FirebaseAuth.instance.currentUser?.uid,
+      'clientId': o.clientId,
+      'clientName': o.clientName,
+      'clientPhone': o.clientPhone,
+      'address': o.address,
+      'vehicle': o.vehicle,
+      'target': o.target.name,
+      'lines': [for (final l in o.lines) l.toMap()],
+      'shopIds': o.shopIds,
+      'deliveryFee': o.deliveryFee,
+      'total': o.total,
+      'status': OrderStatus.placed.name,
       'createdAt': FieldValue.serverTimestamp(),
     });
     return ref.id;
   }
 
-  @override
-  Stream<OrderStatus> watchOrderStatus(String orderId) => _db
-      .collection('orders')
-      .doc(orderId)
-      .snapshots()
-      .map((d) => orderStatusFromName(d.data()?['status'] as String?));
+  Order _order(DocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data() ?? const <String, dynamic>{};
+    final ts = m['createdAt'];
+    return Order(
+      id: d.id,
+      clientId: m['clientId'] ?? '',
+      clientName: m['clientName'] ?? '',
+      clientPhone: m['clientPhone'] ?? '',
+      address: m['address'] ?? '',
+      vehicle: m['vehicle'] ?? '',
+      target: m['target'] == 'home' ? DeliveryTarget.home : DeliveryTarget.garage,
+      lines: [
+        for (final l in (m['lines'] as List? ?? const []))
+          OrderLine.fromMap(Map<String, dynamic>.from(l as Map)),
+      ],
+      deliveryFee: (m['deliveryFee'] as num?)?.toDouble() ?? 0,
+      status: statusFromName(m['status'] as String?),
+      driverId: m['driverId'] as String?,
+      driverName: m['driverName'] as String?,
+      createdAt: ts is Timestamp ? ts.toDate() : DateTime.now(),
+    );
+  }
 
   @override
-  Stream<List<DeliveryJob>> watchJobs() => _db
+  Stream<List<Order>> watchOrders() => _db
       .collection('orders')
       .orderBy('createdAt', descending: true)
-      .limit(50)
+      .limit(200)
       .snapshots()
-      .map((q) => q.docs.map((d) {
-            final m = d.data();
-            return DeliveryJob(
-              id: d.id,
-              client: m['customerName'] ?? '',
-              phone: m['phone'] ?? '',
-              pickup: m['pickup'] ?? '',
-              address: m['address'] ?? '',
-              cashToCollect: _num(m['total']),
-              status: orderStatusFromName(m['status'] as String?),
-            );
-          }).toList());
+      .map((q) => q.docs.map(_order).toList());
 
   @override
-  Future<void> setOrderStatus(String orderId, OrderStatus status) => _db
-      .collection('orders')
-      .doc(orderId)
-      .update({'status': status.name, 'updatedAt': FieldValue.serverTimestamp()});
+  Future<void> updateOrder(String id,
+      {OrderStatus? status, String? driverId, String? driverName}) {
+    return _db.collection('orders').doc(id).update({
+      if (status != null) 'status': status.name,
+      if (driverId != null) 'driverId': driverId,
+      if (driverName != null) 'driverName': driverName,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
 }

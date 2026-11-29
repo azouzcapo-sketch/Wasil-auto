@@ -1,56 +1,29 @@
-# Wasla Auto – livraison de pièces auto
+# Wasili Auto
 
-Application Flutter (Android + iPhone) avec deux espaces :
+Application Flutter (Android) de livraison de pièces auto, interface en arabe (tunisien).
 
-- **Client** : choisir sa voiture → catégorie → pièces compatibles → panier → commande (livraison à domicile ou au garage) → suivi.
-- **Livreur** : en ligne / hors ligne, courses du jour, « Livré » / « Retour », cash collecté et gains.
+Quatre espaces, choisis à la connexion :
 
-Les données sont **fictives** pour l'instant (`lib/data/repository.dart`, `MockRepository`).
+| Espace | Ce qu'il fait |
+|---|---|
+| **Client** (حريف) | choisit sa voiture, cherche une pièce compatible, panier, commande (garage ou maison), suivi |
+| **Magasin** (محل) | prépare les commandes (« حاضرة »), ajoute / modifie / supprime ses pièces, prix et stock |
+| **Livreur** (ليفرور) | prend les commandes prêtes, « توصلت » / « رجعت », cash collecté et gains |
+| **Admin** | statistiques, toutes les commandes (changer le statut), ajouter / modifier les magasins |
 
-## Installer sur un téléphone Android (APK)
+Parcours d'une commande : `placed` (nouvelle) → `ready` (le magasin l'a préparée) → `pickedUp` (le livreur l'a prise) → `delivered` / `returned` (ou `cancelled`).
 
-Il faut un PC (Windows, Mac ou Linux).
+## Fabriquer l'APK
 
-1. Installer Flutter : https://docs.flutter.dev/get-started/install
-2. Dans ce dossier, générer les dossiers Android/iOS (ils ne sont pas inclus) :
-   ```
-   flutter create . --org tn.wasla --project-name wasla_auto
-   flutter pub get
-   ```
-3. Tester sur le téléphone branché en USB (mode développeur activé) :
-   ```
-   flutter run
-   ```
-4. Fabriquer l'APK :
-   ```
-   flutter build apk --release
-   ```
-   Le fichier est dans `build/app/outputs/flutter-apk/app-release.apk`. Envoie-le sur le téléphone et installe-le (autoriser « sources inconnues »).
+Automatique : chaque envoi sur GitHub lance `.github/workflows/build-apk.yml`. L'APK est dans l'onglet **Actions** → dernier run → **Artifacts** → `wasili-auto-apk`.
 
-iPhone : il faut un Mac avec Xcode et un compte Apple Developer (`flutter build ios`).
+## Mode démo et Firebase
 
-## Structure
+Sans configuration, l'app marche en **mode démo** : tout reste sur le téléphone. Pour partager les données entre téléphones, remplir `FirebaseConfig` dans `lib/config.dart` avec les valeurs de `google-services.json` (application Android `tn.wasili.wasili_auto`), puis publier `firestore.rules` dans la console Firebase.
 
-```
-lib/
-  main.dart                 démarrage, providers
-  theme.dart                couleurs, polices, format DT
-  data/models.dart          Vehicle, Part, Order, DeliveryJob…
-  data/repository.dart      interface Repository + données fictives
-  state/app_state.dart      panier, commande, suivi, état livreur
-  screens/role_screen.dart  choix Client / Livreur
-  screens/home_screen.dart  accueil client
-  screens/parts_screen.dart pièces compatibles + panier
-  screens/tracking_screen.dart suivi de commande
-  screens/driver_screen.dart app livreur
-```
+## À régler avant de publier
 
-## Ce qu'il reste à faire pour la vraie mise en production
-
-1. **Backend** : base de données (catalogue, stocks, commandes, livreurs) + API. Écrire une classe `ApiRepository implements Repository` et la mettre à la place de `MockRepository` dans `main.dart`.
-2. **Connexion** : numéro de téléphone + code SMS, rôle client/livreur/magasin.
-3. **Carte et GPS** : `google_maps_flutter` + `geolocator`, position du livreur en temps réel.
-4. **Notifications** : Firebase Cloud Messaging (nouvelle course, commande en route…).
-5. **Espace magasin** : ajouter le catalogue, confirmer les commandes.
-6. Remplacer les `[MARQUE]`, `[RÉF]`, `[TON ADRESSE]`, `[NOM DU LIVREUR]`, `[TARIF PAR COURSE]` et les numéros `+216 00 000 000`.
-7. Publication : Google Play Console (compte unique) et App Store (abonnement annuel).
+- `AppConfig.adminPin` dans `lib/config.dart` (code Admin, `0000` par défaut).
+- `AppConfig.deliveryFee` et `driverPerDelivery`.
+- Remplacer les noms de magasins, `[MARQUE]`, `[RÉF]` et les numéros `+216 00 000 000` de `lib/data/seed.dart`.
+- Prochaines étapes : connexion par SMS, règles par rôle, photos des pièces, notifications, carte GPS, paiement en ligne.

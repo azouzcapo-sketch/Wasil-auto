@@ -1,12 +1,64 @@
+enum Role { client, shop, driver, admin }
+
+extension RoleLabel on Role {
+  String get label => switch (this) {
+        Role.client => 'حريف',
+        Role.shop => 'محل قطع غيار',
+        Role.driver => 'ليفرور',
+        Role.admin => 'Admin',
+      };
+}
+
+/// Profil enregistré sur le téléphone.
+class Profile {
+  final String id; // uid Firebase ou id local
+  final String name;
+  final String phone;
+  final Role role;
+  final String? shopId; // si role == shop
+  final String address; // adresse par défaut du client
+  const Profile({
+    required this.id,
+    required this.name,
+    required this.phone,
+    required this.role,
+    this.shopId,
+    this.address = '',
+  });
+
+  Map<String, Object?> toMap() => {
+        'id': id, 'name': name, 'phone': phone, 'role': role.name,
+        'shopId': shopId, 'address': address,
+      };
+
+  static Profile? fromMap(Map<String, Object?>? m) {
+    if (m == null || m['name'] == null) return null;
+    return Profile(
+      id: (m['id'] ?? '') as String,
+      name: m['name'] as String,
+      phone: (m['phone'] ?? '') as String,
+      role: Role.values.firstWhere((r) => r.name == m['role'],
+          orElse: () => Role.client),
+      shopId: m['shopId'] as String?,
+      address: (m['address'] ?? '') as String,
+    );
+  }
+
+  Profile copyWith({String? address, String? id}) => Profile(
+        id: id ?? this.id, name: name, phone: phone, role: role,
+        shopId: shopId, address: address ?? this.address,
+      );
+}
+
 class Vehicle {
   final String make;
   final String model;
   final int year;
   final String engine;
   const Vehicle(this.make, this.model, this.year, this.engine);
-  String get label => '$make $model · $year · $engine';
   String get makeModel => '$make $model';
-  String get short => '$make $model · $year';
+  String get label => '$make $model · $year';
+  String get full => '$make $model · $year · $engine';
 }
 
 class PartCategory {
@@ -18,10 +70,16 @@ class PartCategory {
 class Shop {
   final String id;
   final String name;
-  final double rating;
-  final String eta;
-  final double deliveryFee;
-  const Shop(this.id, this.name, this.rating, this.eta, this.deliveryFee);
+  final String city;
+  final String phone;
+  final bool active;
+  const Shop({
+    required this.id,
+    required this.name,
+    required this.city,
+    this.phone = '',
+    this.active = true,
+  });
 }
 
 class Part {
@@ -32,8 +90,8 @@ class Part {
   final String reference;
   final double price;
   final String shopId;
-  final bool inStock;
-  /// Modèles compatibles ("Peugeot 208"). Vide = universel.
+  final int stock;
+  /// Modèles compatibles ("Peugeot 208"). Vide = toutes les voitures.
   final List<String> fits;
   const Part({
     required this.id,
@@ -43,116 +101,130 @@ class Part {
     required this.reference,
     required this.price,
     required this.shopId,
-    this.inStock = true,
+    this.stock = 5,
     this.fits = const [],
   });
 
-  Part copyWith({
-    String? id,
-    String? categoryId,
-    String? name,
-    String? brand,
-    String? reference,
-    double? price,
-    String? shopId,
-    bool? inStock,
-    List<String>? fits,
-  }) =>
-      Part(
-        id: id ?? this.id,
-        categoryId: categoryId ?? this.categoryId,
-        name: name ?? this.name,
-        brand: brand ?? this.brand,
-        reference: reference ?? this.reference,
-        price: price ?? this.price,
-        shopId: shopId ?? this.shopId,
-        inStock: inStock ?? this.inStock,
-        fits: fits ?? this.fits,
+  bool get inStock => stock > 0;
+  bool fitsVehicle(Vehicle? v) =>
+      v == null || fits.isEmpty || fits.contains(v.makeModel);
+
+  Part copyWith({String? id}) => Part(
+        id: id ?? this.id, categoryId: categoryId, name: name, brand: brand,
+        reference: reference, price: price, shopId: shopId, stock: stock,
+        fits: fits,
       );
-
-  bool fitsVehicle(Vehicle v) =>
-      fits.isEmpty || fits.contains(v.makeModel);
 }
 
-enum DeliveryTarget { home, garage }
+enum OrderStatus { placed, ready, pickedUp, delivered, returned, cancelled }
 
-enum OrderStatus { confirmed, preparing, onTheWay, delivered, returned }
-
-extension OrderStatusLabel on OrderStatus {
+extension OrderStatusX on OrderStatus {
   String get label => switch (this) {
-        OrderStatus.confirmed => 'Commande confirmée',
-        OrderStatus.preparing => 'Pièces vérifiées et emballées',
-        OrderStatus.onTheWay => 'En route',
-        OrderStatus.delivered => 'Livrée',
-        OrderStatus.returned => 'Retournée',
+        OrderStatus.placed => 'جديدة: المحل يحضّر',
+        OrderStatus.ready => 'حاضرة: تستنّى الليفرور',
+        OrderStatus.pickedUp => 'في الطريق',
+        OrderStatus.delivered => 'توصلت',
+        OrderStatus.returned => 'ترجعت',
+        OrderStatus.cancelled => 'تلغات',
       };
+  String get short => switch (this) {
+        OrderStatus.placed => 'جديدة',
+        OrderStatus.ready => 'حاضرة',
+        OrderStatus.pickedUp => 'في الطريق',
+        OrderStatus.delivered => 'توصلت',
+        OrderStatus.returned => 'ترجعت',
+        OrderStatus.cancelled => 'تلغات',
+      };
+  bool get isOpen =>
+      this == OrderStatus.placed ||
+      this == OrderStatus.ready ||
+      this == OrderStatus.pickedUp;
 }
 
-OrderStatus orderStatusFromName(String? name) => OrderStatus.values
-    .firstWhere((s) => s.name == name, orElse: () => OrderStatus.confirmed);
+OrderStatus statusFromName(String? n) => OrderStatus.values
+    .firstWhere((s) => s.name == n, orElse: () => OrderStatus.placed);
 
-/// Les 4 étapes affichées au client (sans « retournée »).
+/// Étapes affichées au client.
 const trackingSteps = [
-  OrderStatus.confirmed,
-  OrderStatus.preparing,
-  OrderStatus.onTheWay,
+  OrderStatus.placed,
+  OrderStatus.ready,
+  OrderStatus.pickedUp,
   OrderStatus.delivered,
 ];
 
-class Customer {
-  final String name;
-  final String phone;
-  final String address;
-  const Customer(this.name, this.phone, this.address);
-}
+enum DeliveryTarget { home, garage }
 
 class OrderLine {
-  final Part part;
+  final String partId;
+  final String name;
+  final String shopId;
+  final double price;
   final int qty;
-  const OrderLine(this.part, this.qty);
-  double get total => part.price * qty;
+  const OrderLine({
+    required this.partId,
+    required this.name,
+    required this.shopId,
+    required this.price,
+    required this.qty,
+  });
+  double get total => price * qty;
+
+  Map<String, Object?> toMap() =>
+      {'partId': partId, 'name': name, 'shopId': shopId, 'price': price, 'qty': qty};
+
+  static OrderLine fromMap(Map<String, dynamic> m) => OrderLine(
+        partId: m['partId'] ?? '',
+        name: m['name'] ?? '',
+        shopId: m['shopId'] ?? '',
+        price: (m['price'] as num?)?.toDouble() ?? 0,
+        qty: (m['qty'] as num?)?.toInt() ?? 1,
+      );
 }
 
 class Order {
-  String id;
-  final List<OrderLine> lines;
-  final DeliveryTarget target;
-  final double deliveryFee;
-  final DateTime createdAt;
-  final Customer customer;
-  OrderStatus status;
-  Order({
-    required this.id,
-    required this.lines,
-    required this.target,
-    required this.deliveryFee,
-    required this.createdAt,
-    required this.customer,
-    this.status = OrderStatus.confirmed,
-  });
-  double get total =>
-      lines.fold(0.0, (s, l) => s + l.total) + deliveryFee;
-}
-
-/// Une course vue par le livreur = une commande.
-class DeliveryJob {
-  final String id; // = id de la commande
-  final String client;
-  final String phone;
-  final String pickup;
+  final String id;
+  final String clientId;
+  final String clientName;
+  final String clientPhone;
   final String address;
-  final double cashToCollect;
-  OrderStatus status;
-  DeliveryJob({
+  final String vehicle;
+  final DeliveryTarget target;
+  final List<OrderLine> lines;
+  final double deliveryFee;
+  final OrderStatus status;
+  final String? driverId;
+  final String? driverName;
+  final DateTime createdAt;
+
+  const Order({
     required this.id,
-    required this.client,
-    required this.phone,
-    required this.pickup,
+    required this.clientId,
+    required this.clientName,
+    required this.clientPhone,
     required this.address,
-    required this.cashToCollect,
-    this.status = OrderStatus.confirmed,
+    required this.vehicle,
+    required this.target,
+    required this.lines,
+    required this.deliveryFee,
+    required this.status,
+    required this.createdAt,
+    this.driverId,
+    this.driverName,
   });
 
-  bool get isOpen =>
-      status != OrderStatus.delivered && status != OrderStatus.returned;
+  double get subtotal => lines.fold(0.0, (s, l) => s + l.total);
+  double get total => subtotal + deliveryFee;
+  List<String> get shopIds => {for (final l in lines) l.shopId}.toList();
+  String get shortId =>
+      id.length > 6 ? id.substring(0, 6).toUpperCase() : id.toUpperCase();
+
+  Order copyWith({OrderStatus? status, String? driverId, String? driverName}) =>
+      Order(
+        id: id, clientId: clientId, clientName: clientName,
+        clientPhone: clientPhone, address: address, vehicle: vehicle,
+        target: target, lines: lines, deliveryFee: deliveryFee,
+        status: status ?? this.status, createdAt: createdAt,
+        driverId: driverId ?? this.driverId,
+        driverName: driverName ?? this.driverName,
+      );
 }

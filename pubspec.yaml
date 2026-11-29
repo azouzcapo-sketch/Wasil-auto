@@ -1,7 +1,7 @@
-name: wasla_auto
-description: Wasla Auto – livraison de pièces auto (client + livreur).
+name: wasili_auto
+description: Wasili Auto – توصيل قطع الكراهب (حريف، محل، ليفرور، Admin).
 publish_to: "none"
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -9,9 +9,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   provider: ^6.1.2
   google_fonts: ^6.2.1
   url_launcher: ^6.3.0
+  shared_preferences: ^2.3.0
   # Firebase : la version la plus récente compatible est choisie.
   firebase_core: any
   firebase_auth: any
@@ -27,7 +30,7 @@ flutter_launcher_icons:
   android: true
   ios: false
   image_path: assets/icon/icon.png
-  adaptive_icon_background: "#E8452C"
+  adaptive_icon_background: "#0E2A47"
   adaptive_icon_foreground: assets/icon/icon_fg.png
   min_sdk_android: 23
 
