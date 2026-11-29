@@ -20,10 +20,10 @@ class AppConfig {
 ///   projectId         ← project_info.project_id
 /// Tant qu'elles ne sont pas remplies : mode démo (données sur le téléphone).
 class FirebaseConfig {
-  static const apiKey = 'A_REMPLIR';
-  static const appId = 'A_REMPLIR';
-  static const messagingSenderId = 'A_REMPLIR';
-  static const projectId = 'A_REMPLIR';
+  static const apiKey = 'AIzaSyA1PTnlCZTeVIgfL_nRuq2Z800GZB02Rr0';
+  static const appId = '1:237437558043:android:6062ed77ce5935a91f87be';
+  static const messagingSenderId = '237437558043';
+  static const projectId = 'wasili-auto';
 
   static bool get isConfigured => !apiKey.startsWith('A_REMPLIR');
 
